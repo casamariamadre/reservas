@@ -880,3 +880,484 @@ h3 { font-size: 0.8125rem; }
   .sv-pers { gap: 6px; }
   .rep-fila { flex-wrap: wrap; }
 }
+
+/* ===================== v2.5.6 · Bloque 2D: salidas a PDF y relación para limpieza ===================== */
+.hd-sello.liq { background: #1E5A37; }
+.hd-datos small { text-transform: uppercase; font-weight: 600; }
+.hd-tot { flex: 0 1 260px; }
+.hd-tot-prin { font-size: 1.05em; }
+.hd-tot-fz { border-top: 1px solid #ddd5cc; padding-top: 5px; margin-top: 2px; }
+.hd-tot-nota { display: block; line-height: 1.35; color: #444 !important; margin-top: 2px; }
+.hd-tot-ast { display: block; line-height: 1.3; color: #666; margin-top: 4px; }
+.hd-doc-nombre { margin-top: 12px; padding-top: 6px; border-top: 1px dotted #ddd5cc; font-size: 12px; color: #666; text-align: center; }
+
+/* Interruptor «Descontar la fianza en esta liquidación» (solo en pantalla) */
+.hoja-switch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--tarjeta);
+  border: 1.5px solid var(--linea);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  min-height: 48px;
+  cursor: pointer;
+  user-select: none;
+}
+.hoja-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.hoja-switch-ui {
+  position: relative;
+  flex: 0 0 46px;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: #C8BEB6;
+  transition: background .18s;
+}
+.hoja-switch-ui::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,.28);
+  transition: transform .18s;
+}
+.hoja-switch input:checked + .hoja-switch-ui { background: #1E5A37; }
+.hoja-switch input:checked + .hoja-switch-ui::after { transform: translateX(20px); }
+.hoja-switch input:focus-visible + .hoja-switch-ui { outline: 2px solid var(--pri); outline-offset: 2px; }
+.hoja-switch-txt { font-weight: 600; font-size: 0.9375rem; line-height: 1.3; overflow-wrap: anywhere; }
+
+/* Lista de reservas en PDF (oculta en pantalla; sustituye a #relacion al imprimir) */
+.rel-pdf { display: none; }
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+
+  /* Limpieza común al imprimir documentos */
+  body.imprimiendo-hoja .hoja-switch,
+  body[data-vista="hoja"] .barra, body[data-vista="hoja"] .menu, body[data-vista="hoja"] .aviso,
+  body[data-vista="hoja"] .volver, body[data-vista="hoja"] .hoja-barra, body[data-vista="hoja"] .hoja-switch,
+  body[data-vista="habitaciones"] .barra, body[data-vista="habitaciones"] .menu, body[data-vista="habitaciones"] .aviso,
+  body[data-vista="habitaciones"] .volver, body[data-vista="habitaciones"] .hoja-barra,
+  body[data-vista="contrato"] .barra, body[data-vista="contrato"] .menu, body[data-vista="contrato"] .aviso,
+  body[data-vista="contrato"] .volver, body[data-vista="contrato"] .hoja-barra,
+  .toast, #modal, #cargando, .franja-pruebas { display: none !important; }
+
+  body[data-vista="hoja"] #app, body[data-vista="habitaciones"] #app, body[data-vista="contrato"] #app { display: block !important; height: auto !important; }
+  body[data-vista="hoja"] main, body[data-vista="habitaciones"] main, body[data-vista="contrato"] main { overflow: visible !important; padding: 0 !important; }
+  body[data-vista="hoja"] .hoja-marco, body[data-vista="habitaciones"] .hoja-marco, body[data-vista="contrato"] .hoja-marco { overflow: visible !important; padding: 0 !important; }
+
+  /* Tipografía e impresión A4 de hojas (11–12 pt cuerpo, nunca menos de 10 pt) */
+  .hoja-doc:not(.hf-doc) { box-shadow: none !important; max-width: none !important; min-width: 0 !important; padding: 0 !important; font-size: 11.5pt; line-height: 1.4; color: #1a1a1a; }
+  .hoja-doc:not(.hf-doc) .hd-casa { font-size: 16pt; }
+  .hoja-doc:not(.hf-doc) .hd-tit > div { font-size: 16pt; }
+  .hoja-doc:not(.hf-doc) h4 { font-size: 13pt; margin: 13px 0 5px; }
+  .hoja-doc:not(.hf-doc) .hd-dir,
+  .hoja-doc:not(.hf-doc) .hd-tit small,
+  .hoja-doc:not(.hf-doc) .hd-datos small,
+  .hoja-doc:not(.hf-doc) .hd-tabla th,
+  .hoja-doc:not(.hf-doc) .hd-tabla td small,
+  .hoja-doc:not(.hf-doc) .hd-tot small,
+  .hoja-doc:not(.hf-doc) .hd-doc-nombre,
+  .hoja-doc:not(.hf-doc) .leyenda,
+  .hoja-doc:not(.hf-doc) .hab,
+  .hoja-doc:not(.hf-doc) .pasillo,
+  .contrato-doc small { font-size: 10pt !important; }
+  .hoja-doc:not(.hf-doc) .hd-sello { font-size: 10pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .hoja-doc:not(.hf-doc) .hd-cond,
+  .hoja-doc:not(.hf-doc) .hd-pie { font-size: 10.5pt; line-height: 1.45; }
+  .hoja-doc:not(.hf-doc) .hd-datos { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .hoja-doc:not(.hf-doc) .hd-fin { flex-wrap: nowrap; }
+  .hoja-doc:not(.hf-doc) .plano-fila,
+  .hoja-doc:not(.hf-doc) .pasillo { min-width: 0; }
+  .hoja-doc:not(.hf-doc) .hab,
+  .hoja-doc:not(.hf-doc) .leyenda i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .hoja-doc:not(.hf-doc) .hd-fin,
+  .hoja-doc:not(.hf-doc) .ct-firmas { break-inside: avoid; }
+
+  /* Impresión de la lista de reservas (PDF 5: fichas rápidas) */
+  body.imprimiendo .barra, body.imprimiendo .menu, body.imprimiendo .aviso,
+  body.imprimiendo .segmento, body.imprimiendo .rel-filtro, body.imprimiendo #relacion,
+  body[data-vista="reservas"] .barra, body[data-vista="reservas"] .menu, body[data-vista="reservas"] .aviso,
+  body[data-vista="reservas"] #lFiltro, body[data-vista="reservas"] .rel-filtro { display: none !important; }
+  body[data-vista="reservas"] #app { display: block !important; height: auto !important; }
+  body[data-vista="reservas"] main { overflow: visible !important; padding: 0 !important; }
+  body[data-vista="reservas"] #relacion:has(+ #relacionPdf) { display: none !important; }
+  body.imprimiendo #relacionPdf,
+  body[data-vista="reservas"] #relacionPdf { display: block !important; color: #1a1a1a; font-size: 11pt; line-height: 1.38; }
+
+  .rp-cab {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    border-bottom: 2.5px solid #85200C;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+  .rp-tit { font-family: Georgia, "Times New Roman", serif; font-size: 17pt; font-weight: 700; color: #85200C; }
+  .rp-meta { text-align: right; font-size: 10pt; color: #444; line-height: 1.35; }
+  .rp-mes {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 13pt;
+    font-weight: 700;
+    color: #85200C;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    margin: 14px 0 6px;
+    padding-bottom: 2px;
+    border-bottom: 1px solid #ddd5cc;
+    break-after: avoid;
+  }
+  .rp-mes small { font-size: 10pt; color: #666; font-weight: 400; }
+  .rp-ficha {
+    border: 1px solid #d8d0c8;
+    border-left: 5px solid #1E5A37;
+    border-radius: 6px;
+    padding: 8px 11px;
+    margin-bottom: 8px;
+    background: #fff;
+    break-inside: avoid;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .rp-ficha.rp-conf { border-left-color: #1E5A37; }
+  .rp-ficha.rp-prov { border-left-color: #B9770E; }
+  .rp-ficha.rp-bloq { border-left-color: #6B7280; padding: 6px 11px; background: #F7F7F8; }
+  .rp-bloq-linea { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 11pt; }
+  .rp-bloq-linea b { font-family: Georgia, "Times New Roman", serif; }
+  .rp-bloq-linea span { font-size: 10pt; color: #4B5563; font-weight: 600; }
+  .rp-ficha-cab {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    border-bottom: 1px solid #ece6e0;
+    padding-bottom: 4px;
+    margin-bottom: 6px;
+  }
+  .rp-ficha-tit { font-family: Georgia, "Times New Roman", serif; font-size: 12pt; font-weight: 700; color: #1a1a1a; }
+  .rp-ficha-est { font-size: 10pt; color: #333; white-space: nowrap; }
+  .rp-ficha.rp-conf .rp-ficha-est b { color: #1E5A37; }
+  .rp-ficha.rp-prov .rp-ficha-est b { color: #9A5B00; }
+  .rp-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px 12px;
+    margin-bottom: 5px;
+    font-size: 10.5pt;
+  }
+  .rp-grid > div { min-width: 0; overflow-wrap: anywhere; }
+  .rp-grid small { display: block; font-size: 10pt; color: #666; font-weight: 600; }
+  .rp-linea { font-size: 10.5pt; margin-top: 3px; overflow-wrap: anywhere; }
+  .rp-falta { border-top: 1px dotted #e2dad2; padding-top: 3px; margin-top: 4px; }
+  .rp-rojo { color: #B42318; font-weight: 700; }
+  .rp-ocre { color: #9A5B00; font-weight: 600; }
+  .rp-vacio { font-size: 11pt; color: #555; padding: 12px 0; }
+  .rp-pie {
+    margin-top: 12px;
+    padding-top: 6px;
+    border-top: 1px solid #ddd5cc;
+    font-size: 10pt;
+    color: #555;
+    text-align: center;
+  }
+}
+
+/* ===================== v2.5.7 · D33: una sola ventana activa ===================== */
+.capa-inactiva {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(31, 26, 23, .62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  overflow-y: auto;
+}
+.capa-inactiva-caja {
+  background: var(--tarjeta);
+  color: var(--texto);
+  border: 1px solid var(--linea);
+  border-radius: 20px;
+  box-shadow: var(--sombra);
+  width: 100%;
+  max-width: 420px;
+  padding: 22px 18px;
+  text-align: center;
+}
+.capa-inactiva-caja h2 {
+  font-size: 1.1875rem;
+  margin: 0 0 8px;
+  color: var(--pri);
+}
+.capa-inactiva-caja .sub {
+  margin: 0 0 16px;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+/* ===================== v2.6.0 · Bloque 2E: habitaciones con X (D37) y letra grande 160 % ===================== */
+.hab { position: relative; overflow: hidden; }
+.hab.no-disp .hab-x {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(180, 35, 24, .58);
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
+.leyenda i.ley-nodisp {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  background: #e6e6e6;
+  border: 1px solid #ccc;
+  color: #B42318;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+.x-nodisp { color: #B42318; font-weight: 800; }
+.chip.chip-nodisp { background: #F0EDED; border-color: #D8D0C8; color: #8A827C; opacity: .75; cursor: default; }
+
+/* 5.1 · Letra muy grande (160 %): mes sin partir palabra y resúmenes de Gestionar hasta en 2 líneas */
+.cal-solo .mes-cab { flex-wrap: wrap; }
+.cal-solo .mes-cab h2 {
+  font-size: clamp(0.875rem, 4.2vw, 1.0625rem);
+  line-height: 1.2;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.apartado > summary {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.apartado > summary b {
+  flex: 0 1 auto;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.apartado > summary span {
+  flex: 1 1 130px;
+  min-width: 0;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: break-word;
+  word-break: normal;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+@media print {
+  .hoja-doc:not(.hf-doc) .hab.no-disp .hab-x,
+  .hoja-doc:not(.hf-doc) .leyenda i.ley-nodisp {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    color: rgba(180, 35, 24, .7) !important;
+  }
+}
+
+/* ===================== v2.6.1 · Reparto en plano editable y resumen sin falsos rojos ===================== */
+body[data-vista="reparto"] main {
+  width: 100%;
+  min-width: 0;
+}
+.rep-grid {
+  font-size: 0.875rem;
+}
+.rep-grid > * {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.rep-grid .ocre {
+  color: #9A5B00;
+  font-weight: 700;
+}
+.tarjeta.rep-plano-card {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+@media (max-width: 480px) {
+  .tarjeta.rep-plano-card { padding: 14px 6px; }
+  .tarjeta.rep-plano-card > h2,
+  .tarjeta.rep-plano-card > .fila-btns,
+  .tarjeta.rep-plano-card > .sub,
+  .tarjeta.rep-plano-card > .leyenda,
+  .tarjeta.rep-plano-card > .rep-panel,
+  .tarjeta.rep-plano-card > .rep-asig-linea {
+    margin-left: 6px;
+    margin-right: 6px;
+  }
+}
+.plano.plano-edit {
+  overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding-bottom: 0;
+}
+.plano.plano-edit .plano-fila {
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 1.5px;
+  width: 100%;
+  min-width: 0;
+}
+.plano.plano-edit .pasillo {
+  min-width: 0;
+  font-size: clamp(10px, 0.68rem, 12px);
+  letter-spacing: .16em;
+  padding: 4px 0;
+}
+.plano.plano-edit .hab {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  padding: 3px 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: clamp(11px, 0.7rem, 12.5px);
+  line-height: 1.1;
+}
+.plano.plano-edit .hab b {
+  font-size: clamp(12.5px, 0.8rem, 14.5px);
+  font-weight: 700;
+  line-height: 1.1;
+}
+.plano.plano-edit .hab span:not(.hab-x) {
+  display: block;
+  font-size: clamp(10.5px, 0.68rem, 12px);
+  letter-spacing: -0.4px;
+  line-height: 1.1;
+}
+.plano.plano-edit .hab.vacia {
+  background: #FFFFFF;
+  border-color: #D6D0C8;
+}
+.plano.plano-edit .hab.vacia span:not(.hab-x) {
+  color: var(--texto-2);
+}
+.plano.plano-edit .hab.llena span:not(.hab-x) {
+  color: #164E2D;
+  font-weight: 700;
+}
+.plano.plano-edit .hab.usada span:not(.hab-x) {
+  color: var(--pri);
+  font-weight: 700;
+}
+.plano.plano-edit .hab.cerrada {
+  cursor: default;
+}
+.plano.plano-edit .hab.sel {
+  border-color: var(--pri);
+  box-shadow: 0 0 0 2px var(--pri);
+  z-index: 2;
+}
+.plano.plano-edit .hab.esc {
+  padding: 2px 1px;
+  font-size: 9.5px;
+  line-height: 1.05;
+  letter-spacing: -0.3px;
+  word-break: break-word;
+  cursor: default;
+}
+.tarjeta.rep-plano-card .leyenda {
+  font-size: 0.8125rem;
+  gap: 8px 14px;
+}
+.rep-panel {
+  margin-top: 12px;
+  padding: 12px;
+  background: #FFF8EC;
+  border: 1px solid #E5D5BC;
+  border-left: 4px solid var(--pri);
+  border-radius: 10px;
+}
+.rep-panel-tit {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.rep-panel-blq + .rep-panel-blq {
+  margin-top: 10px;
+}
+.rep-panel-lbl {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--texto-2);
+  margin-bottom: 5px;
+}
+.rep-panel-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rep-num,
+.rep-uso-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--pri);
+  background: #FFFFFF;
+  color: var(--pri);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.rep-uso-btn {
+  padding: 6px 11px;
+  font-size: 0.875rem;
+}
+.rep-num.on,
+.rep-uso-btn.on {
+  background: var(--pri);
+  color: #FFFFFF;
+}
+.rep-asig-linea {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--linea);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--texto-2);
+  overflow-wrap: anywhere;
+}
+.rep-asig-linea b {
+  color: var(--texto);
+}
