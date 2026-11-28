@@ -1361,3 +1361,198 @@ body[data-vista="reparto"] main {
 .rep-asig-linea b {
   color: var(--texto);
 }
+
+/* ===================== v2.6.2 · IBAN en una línea, reparto sin Uso, entidad plegada y PDF al archivo ===================== */
+.iban {
+  white-space: nowrap;
+}
+.rep-res-linea {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.rep-res-linea .ok {
+  color: var(--ok);
+  font-weight: 700;
+}
+.rep-res-linea.mal,
+.rep-res-linea .mal {
+  color: #B42318;
+  font-weight: 700;
+}
+.sv-entidad {
+  margin: 4px 0 12px;
+  border: 1.5px solid var(--linea);
+  border-radius: 12px;
+  background: var(--fondo);
+}
+.sv-entidad > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 11px 12px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--pri);
+}
+.sv-entidad > summary::-webkit-details-marker { display: none; }
+.sv-entidad[open] > summary { border-bottom: 1px solid var(--linea); }
+.sv-ent-flecha { font-size: 1.25rem; line-height: 1; transition: transform .15s; flex: none; }
+.sv-entidad[open] .sv-ent-flecha { transform: rotate(90deg); }
+.sv-entidad-cuerpo { padding: 10px 12px 2px; }
+@media print {
+  .hoja-barra .js-volver { display: none !important; }
+}
+/* Maquetación A4 limpia para los PDF archivados en segundo plano con html2pdf */
+.pdf-archivo {
+  background: #ffffff;
+  color: #1a1a1a;
+  padding: 0;
+  margin: 0;
+}
+.pdf-archivo .hoja-doc {
+  box-shadow: none !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  font-size: 11.5pt !important;
+  line-height: 1.4 !important;
+  color: #1a1a1a !important;
+  background: #ffffff !important;
+}
+.pdf-archivo .hd-cab { flex-wrap: nowrap; }
+.pdf-archivo .hd-tit { align-items: flex-end !important; text-align: right !important; }
+.pdf-archivo .hd-datos { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.pdf-archivo .hd-fin { flex-wrap: nowrap !important; }
+.pdf-archivo .hd-casa,
+.pdf-archivo .hd-tit > div { font-size: 16pt !important; }
+.pdf-archivo .hoja-doc h4 { font-size: 13pt !important; margin: 13px 0 5px !important; }
+.pdf-archivo .hd-cond,
+.pdf-archivo .hd-pie { font-size: 10.5pt !important; line-height: 1.45 !important; }
+.pdf-archivo .contrato-doc { font-size: 11.5pt !important; }
+
+/* ===================== v2.6.4 · Avisos en ocre (toast largo, etiqueta Falta / Sin rellenar y habitaciones no libres) ===================== */
+.toast.ocre {
+  background: #8A5200;
+}
+.falta-ocre {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #8A5200;
+  background: #FFF1D6;
+  padding: 1px 8px;
+  border-radius: 999px;
+  vertical-align: 1px;
+}
+.fr-entidad {
+  margin: 10px 0 2px;
+}
+.aviso-ocre {
+  background: #FFF4D6;
+  color: #6B4A10;
+  border: 1px solid #E8C66A;
+  border-left: 4px solid #C98A00;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  margin: 8px 0 12px;
+}
+
+/* ===================== v2.6.5 · Plano de solo lectura en Formulario recibido y ajuste a 360 px sin desplazar ===================== */
+.plano {
+  overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding-bottom: 0;
+}
+.plano .plano-fila {
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 1.5px;
+  width: 100%;
+  min-width: 0;
+}
+.plano .pasillo {
+  min-width: 0;
+  font-size: clamp(10px, 0.68rem, 12px);
+  letter-spacing: .16em;
+  padding: 4px 0;
+}
+.plano:not(.plano-edit) .hab {
+  padding: 3px 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(10.5px, 0.68rem, 12px);
+  line-height: 1.1;
+}
+.plano:not(.plano-edit) .hab b {
+  font-size: clamp(12px, 0.78rem, 14px);
+  font-weight: 700;
+  line-height: 1.1;
+}
+.plano:not(.plano-edit) .hab span:not(.hab-x) {
+  display: block;
+  font-size: clamp(10px, 0.65rem, 11.5px);
+  letter-spacing: -0.4px;
+  line-height: 1.1;
+}
+.plano:not(.plano-edit) .hab.vacia {
+  background: #FFFFFF;
+  border-color: #D6D0C8;
+}
+.plano:not(.plano-edit) .hab.vacia span:not(.hab-x) {
+  color: var(--texto-2);
+}
+.plano:not(.plano-edit) .hab.llena span:not(.hab-x) {
+  color: #164E2D;
+  font-weight: 700;
+}
+.plano:not(.plano-edit) .hab.usada span:not(.hab-x) {
+  color: var(--pri);
+  font-weight: 700;
+}
+.plano:not(.plano-edit) .hab.esc {
+  padding: 2px 1px;
+  font-size: 9.5px;
+  line-height: 1.05;
+  letter-spacing: -0.3px;
+  word-break: break-word;
+}
+.fr-plano-wrap {
+  margin: 2px 0 8px;
+}
+.tarjeta.fr-hab-card {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+@media (max-width: 480px) {
+  .tarjeta.fr-hab-card { padding: 14px 6px; }
+  .tarjeta.fr-hab-card > h2,
+  .tarjeta.fr-hab-card > .dato,
+  .tarjeta.fr-hab-card > .aviso-ocre,
+  .tarjeta.fr-hab-card .leyenda {
+    margin-left: 8px;
+    margin-right: 8px;
+  }
+  .apartado[data-ap="habitaciones"] > .ap-cuerpo { padding: 0 6px 14px; }
+  .apartado[data-ap="habitaciones"] > .ap-cuerpo > :not(.plano) {
+    margin-left: 8px;
+    margin-right: 8px;
+  }
+}
