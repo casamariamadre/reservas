@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.6.5';
+  var VERSION = '2.6.6';
   var VERSION_FECHA = '29/11/2026';
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false };
@@ -398,9 +398,9 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     vista.innerHTML =
       '<div class="cal-solo">' +
       '<div class="mes-cab"><div class="mes-nav"><button class="icono" id="cAnt" aria-label="Mes anterior">‹</button>' +
-      '<h2>' + esc(nombreMes(m)) + '</h2>' +
-      '<button class="icono" id="cSig" aria-label="Mes siguiente">›</button></div>' +
+      '<div class="mes-centro"><h2>' + esc(nombreMes(m)) + '</h2>' +
       '<button class="hoy-btn" id="cHoy">Hoy</button></div>' +
+      '<button class="icono" id="cSig" aria-label="Mes siguiente">›</button></div></div>' +
       '<div class="dias-sem"><div>L</div><div>M</div><div>X</div><div>J</div><div>V</div><div>S</div><div>D</div></div>' +
       '<div id="rejilla">' + semanas + '</div></div>' +
       '<div class="cal-accesos"><button class="btn sec" data-acc="proximas">Próximas</button><button class="btn sec" data-acc="findes">Fines de semana</button></div>';

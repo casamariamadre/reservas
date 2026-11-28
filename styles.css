@@ -1556,3 +1556,19 @@ body[data-vista="reparto"] main {
     margin-right: 8px;
   }
 }
+
+/* 2.6.6: nombre del mes y «Hoy» juntos en el centro */
+.mes-centro {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+}
+.cal-solo .mes-cab .mes-centro h2 {
+  flex: 0 1 auto;
+  text-align: center;
+  justify-content: center;
+}
