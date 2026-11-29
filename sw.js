@@ -1,6 +1,6 @@
 /* Guarda la app en el móvil para que abra rápido y sin conexión.
    Al publicar cambios, sube el número de VERSION para que los móviles se actualicen. */
-var VERSION = 'mm-v2.6.6';
+var VERSION = 'mm-v2.6.7';
 var ARCHIVOS = ['./', 'index.html', 'styles.css', 'database.js', 'app.js', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png'];
 
@@ -9,7 +9,7 @@ self.addEventListener('install', function (e) {
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.filter(function (k) { return k !== VERSION && k.indexOf('mm-') === 0 && k.indexOf('mm-excel-') !== 0 && k.indexOf('mm-html2pdf-') !== 0; /* solo borra cachés de la app real */ }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(ks.filter(function (k) { return k !== VERSION && k.indexOf('mm-v') === 0; /* solo borra versiones antiguas de esta app */ }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener('fetch', function (e) {
