@@ -153,6 +153,23 @@
     function precio(k) { var v = String(pr[k] == null ? '' : pr[k]).replace(',', '.').trim(); return v === '' || isNaN(+v) ? null : +v; }
     function r2(n) { return Math.round(n * 100) / 100; }
     var lineas = [], total = 0, consultar = false;
+    // 2.6.9: precio cerrado por persona y noche (sustituye a comidas, alojamiento y salas)
+    var ca = precio('cerrado.adulto'), cn = precio('cerrado.nino');
+    if (ca != null || cn != null) {
+      var na = 0, nn = 0;
+      lista.forEach(function (x) { if (x.servicio === 'Noche') { na += x.adultos || 0; nn += x.ninos || 0; } });
+      var linC = function (txt, u, p) {
+        if (!u) return;
+        if (p == null) { consultar = true; lineas.push({ txt: txt + ' (' + pl(u, 'noche', 'noches') + ')', imp: null }); return; }
+        lineas.push({ txt: txt + ' (' + pl(u, 'noche', 'noches') + ' × ' + eurosC(p) + ')', imp: r2(u * p) }); total += u * p;
+      };
+      linC('Precio cerrado · adultos', na, ca);
+      linC('Precio cerrado · niños', nn, cn);
+      total = r2(total);
+      var pagC = ((ca || 0) > 0 ? pax.adultos : 0) + ((cn || 0) > 0 ? pax.ninos : 0);
+      return { personas: { adultos: pax.adultos, ninos: pax.ninos, bebes: pax.bebes }, total: total, lineas: lineas, pagantes: pagC,
+        porPersona: pagC ? r2(total / pagC) : 0, consultar: consultar, gratisHasta: pr['edad.gratis_hasta'] || 4, cerrado: true };
+    }
     [['Desayuno', 'desayuno', 'Desayunos'], ['Comida', 'comida', 'Comidas'], ['Cena', 'cena', 'Cenas'], ['Noche', 'noche', 'Alojamiento']].forEach(function (c) {
       var pa = precio('precio.adulto.' + c[1]), pn = precio('precio.nino.' + c[1]), imp = 0, hay = false;
       lista.forEach(function (x) { if (x.servicio !== c[0]) return; hay = true; if ((x.adultos && pa == null) || (x.ninos && pn == null)) consultar = true; imp += x.adultos * (pa || 0) + x.ninos * (pn || 0); });
@@ -168,6 +185,11 @@
     total = r2(total);
     return { personas: { adultos: pax.adultos, ninos: pax.ninos, bebes: pax.bebes }, total: total, lineas: lineas, pagantes: pagantes,
       porPersona: pagantes ? r2(total / pagantes) : 0, consultar: consultar, gratisHasta: pr['edad.gratis_hasta'] || 4 };
+  }
+  /** 2.6.9: mismo formato que euros_ de la Casa («95 €», «50,50 €»). */
+  function eurosC(v) {
+    var n = Math.round((Number(v) || 0) * 100) / 100, e = Math.floor(n), c = Math.round((n - e) * 100);
+    return String(e).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (c ? ',' + (c < 10 ? '0' : '') + c : '') + ' €';
   }
   function resumenActual() { return ED ? resumenLocal() : INFO.resumen; }
   var SIN_PAX = 'Sin número de personas no se puede hacer el presupuesto. Se actualizará al confirmar los detalles, un mes antes de la llegada.';

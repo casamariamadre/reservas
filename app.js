@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.6.8';
+  var VERSION = '2.6.9';
   var VERSION_FECHA = '29/11/2026';
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false };
@@ -160,6 +160,14 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function activas() { return reservas().filter(function (r) { return r.estado !== 'Cancelada'; }); }
   function ordenar(a) { return a.slice().sort(function (x, y) { return (x.entrada + x.horaEntrada).localeCompare(y.entrada + y.horaEntrada); }); }
   function tipo(r) { return r.tipo || 'Alojamiento'; }
+  /** 2.6.9: precio cerrado por persona y noche de la reserva (solo alojamiento). null = precios de Administración. */
+  function precioCerrado(r) {
+    if (!r || tipo(r) !== 'Alojamiento') return null;
+    var g = r.grupoDatos || {};
+    function n(v) { v = String(v == null ? '' : v).replace('€', '').replace(',', '.').trim(); return v === '' || isNaN(+v) ? null : +v; }
+    var a = n(g.precioAdulto), b = n(g.precioNino);
+    return a == null && b == null ? null : { a: a, n: b };
+  }
   function esPasada(r) { return r.salida < hoyTxt(); }
   function pernoctan(r) { return (r.asignaciones || []).reduce(function (s, a) { return s + a.personas; }, 0); }
   /** Clases de color: estado, tipo, pasada y datos que faltan. */
@@ -1655,7 +1663,12 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<div class="tarjeta"><h2>Personas</h2>' +
       '<div class="sv-pers">' + num('pA', maxA, 'Adultos (desde ' + (cfg('edad.adulto_desde') || 9) + ' años)') + num('pN', maxN, 'Niños de ' + ((+cfg('edad.gratis_hasta') || 4) + 1) + ' a ' + ((+cfg('edad.adulto_desde') || 9) - 1)) + num('pB', maxB, 'Niños de 0 a ' + (cfg('edad.gratis_hasta') || 4) + ' (gratis)') + '</div>' +
       '<button type="button" class="btn sec ancho" id="svAuto" style="margin-top:10px">Rellenar todos los días según el horario</button>' +
-      '<p class="sub" style="margin:8px 0 0;font-size:13px">Pone estas personas en cada comida y noche que cae dentro de la estancia. Después puedes corregir cualquier día.</p></div>' +
+      '<p class="sub" style="margin:8px 0 0;font-size:13px">Pone estas personas en cada comida y noche que cae dentro de la estancia. Después puedes corregir cualquier día.</p>' +
+      (aloj ? '<h3 style="margin:16px 0 4px">Precio cerrado (opcional)</h3><div class="dos">' +
+        campo('pcA', 'Por adulto y noche (€)', g.precioAdulto, ' inputmode="decimal" maxlength="12" placeholder="—"') +
+        campo('pcN', 'Por niño y noche (€)', g.precioNino, ' inputmode="decimal" maxlength="12" placeholder="—"') + '</div>' +
+        '<p class="sub" style="margin:4px 0 0;font-size:13px">Si lo rellenas, sustituye a los precios de cada servicio: incluye comidas, alojamiento y salas. Se multiplica por las personas de cada noche. Vacío: precios normales.</p>' : '') +
+      '</div>' +
       '<div class="tarjeta"><h2>Servicios por día</h2>' + bloquesDias + '</div>' +
       '<div class="tarjeta"><h2>Datos para los documentos</h2>' +
       campo('gRep', 'Representante que firma', g.representante, ' maxlength="120"') +
@@ -1685,12 +1698,13 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }
     function leerGrupo() {
       return { entidad: $('#gEnt').value.trim(), cif: $('#gCif').value.trim(), direccion: $('#gDir').value.trim(),
-        representante: $('#gRep').value.trim(), dni: $('#gDni').value.trim(), cargo: $('#gCar').value.trim(), senal: $('#gSen').value.trim() };
+        representante: $('#gRep').value.trim(), dni: $('#gDni').value.trim(), cargo: $('#gCar').value.trim(), senal: $('#gSen').value.trim(),
+        precioAdulto: aloj ? $('#pcA').value.trim() : undefined, precioNino: aloj ? $('#pcN').value.trim() : undefined };
     }
     var huellaBase = JSON.stringify([leer(), leerGrupo()]);
     S.hayCambios = function () { return JSON.stringify([leer(), leerGrupo()]) !== huellaBase; };
     function total() {
-      var c = calcularHoja({ servicios: leer(), grupoDatos: {} });
+      var c = calcularHoja({ servicios: leer(), tipo: r.tipo, grupoDatos: aloj ? { precioAdulto: $('#pcA').value, precioNino: $('#pcN').value } : {} });
       $('#svTotal').innerHTML = 'Previsto: <b>' + euros(c.total) + '</b>' + (c.consultar ? ' <small>+ a consultar</small>' : '');
     }
     total();
@@ -1712,6 +1726,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     $('#svGuardar').onclick = function () {
       if (S.sinConexion) return toast('Sin conexión.', true);
       var g2 = { entidad: $('#gEnt').value, cif: $('#gCif').value, direccion: $('#gDir').value, representante: $('#gRep').value, dni: $('#gDni').value, cargo: $('#gCar').value, senal: $('#gSen').value };
+      if (aloj) {  // 2.6.9: precio cerrado por persona y noche
+        var malP = [$('#pcA').value, $('#pcN').value].some(function (v) { v = v.replace('€', '').replace(',', '.').trim(); return v !== '' && !/^\d+(\.\d{1,2})?$/.test(v); });
+        if (malP) return toast('El precio cerrado debe ser un número (por ejemplo 95 o 95,50).', true);
+        g2.precioAdulto = $('#pcA').value; g2.precioNino = $('#pcN').value;
+      }
       cargando(true);
       usarDB(function () { return DB.guardarServicios(r.id, leer(), g2); }).then(function () { S.hayCambios = null; toast('Servicios guardados'); reemplazar(dest); })
         .catch(function (e) { toast(e.message, true); }).then(function () { cargando(false); });
@@ -1781,6 +1800,13 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     sv.forEach(function (x) { var k = x.servicio; suma[k] = suma[k] || { a: 0, n: 0, b: 0, dias: 0 }; suma[k].a += x.adultos; suma[k].n += x.ninos; suma[k].b += (x.bebes || 0); suma[k].dias++; });
     var lineas = [];
     function lin(txt, u, precio) { if (u > 0) lineas.push({ txt: txt, u: u, p: precio, imp: precio == null ? null : Math.round(u * precio * 100) / 100 }); }
+    var pc = precioCerrado(r);
+    if (pc) {  // 2.6.9: precio cerrado por persona y noche (incluye comidas, alojamiento y salas)
+      var xn = suma.Noche || { a: 0, n: 0, b: 0 };
+      lin('Precio cerrado · adulto (noches)', xn.a, pc.a);
+      lin('Precio cerrado · niño (noches)', xn.n, pc.n);
+      lin('0 a ' + (cfg('edad.gratis_hasta') || 4) + ' años (noches, gratis)', xn.b, 0);
+    } else {
     [['Desayuno', 'desayuno', 'Desayuno'], ['Comida', 'comida', 'Comida'], ['Cena', 'cena', 'Cena'], ['Noche', 'noche', 'Alojamiento (noche)']].forEach(function (c) {
       var x = suma[c[0]] || { a: 0, n: 0 };
       lin(c[2] + ' · adulto', x.a, cfgNum('precio.adulto.' + c[1]));
@@ -1796,10 +1822,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     [['Salón', 'salon'], ['Salas', 'salas'], ['Capilla', 'capilla'], ['Garaje', 'garaje']].forEach(function (c) {
       var x = suma[c[0]]; if (x) lin(c[0] + ' (días)', x.dias, cfgNum('precio.' + c[1]));
     });
+    }
     var total = lineas.reduce(function (t, l) { return t + (l.imp || 0); }, 0);
     var consultar = lineas.some(function (l) { return l.imp == null; });
     var senal = +(String((r.grupoDatos || {}).senal || '').replace(',', '.')) || 0;
-    return { lineas: lineas, total: Math.round(total * 100) / 100, consultar: consultar, senal: senal, pendiente: Math.round((total - senal) * 100) / 100 };
+    return { lineas: lineas, total: Math.round(total * 100) / 100, consultar: consultar, senal: senal, pendiente: Math.round((total - senal) * 100) / 100, cerrado: pc };
   }
 
   function importeFianza(r, c) {
@@ -1852,6 +1879,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
 
     var condHtml = '<div class="hd-cond"><b>Condiciones</b><br>Niños de 0 a ' + gratis + ' años: gratis. De ' + (gratis + 1) + ' a ' + (adulto - 1) + ' años: precio de niño. A partir de ' + adulto + ' años: como adulto.<br>' +
       (cfgNum('precio.solo_uso') != null ? 'Solo uso de la casa (calefacción, luz, agua…): ' + euros(cfgNum('precio.solo_uso')) + ' por persona.<br>' : '') +
+      (c.cerrado ? 'Precio cerrado por persona y noche (incluye comidas, alojamiento y salas): adulto ' + (c.cerrado.a == null ? 'a consultar' : euros(c.cerrado.a)) + '; niño ' + (c.cerrado.n == null ? 'a consultar' : euros(c.cerrado.n)) + '.<br>' : '') +
       (cfg('texto.condiciones') ? esc(cfg('texto.condiciones')) + (liq ? '' : '<br>') : '') +
       (liq ? '' : 'Las cantidades se ajustan en la liquidación a los servicios realmente prestados.') + '</div>';
 
@@ -2124,7 +2152,15 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       fila++;
       var fImpIni = fila, rango = function (col) { return col + fIni + ':' + col + fFin; };
       var porServ = {}; (r.servicios || []).forEach(function (x) { var q = porServ[x.servicio] = porServ[x.servicio] || { a: 0, n: 0, b: 0, d: 0 }; q.a += x.adultos; q.n += x.ninos; q.b += (x.bebes || 0); q.d++; });
-      var conceptos = [];
+      var conceptos = [], pcX = precioCerrado(r);
+      if (pcX) {  // 2.6.9: precio cerrado por persona y noche
+        var iN = serv.indexOf('Noche'), qN = porServ.Noche || { a: 0, n: 0, b: 0 };
+        if (iN >= 0) {
+          conceptos.push({ txt: 'Precio cerrado · adulto (noches)', f: 'SUM(' + rango(L(1 + iN * K)) + ')', u: qN.a, p: pcX.a });
+          conceptos.push({ txt: 'Precio cerrado · niño (noches)', f: 'SUM(' + rango(L(2 + iN * K)) + ')', u: qN.n, p: pcX.n });
+          if (qN.b) conceptos.push({ txt: '0 a ' + gratis + ' años (noches, gratis)', f: 'SUM(' + rango(L(3 + iN * K)) + ')', u: qN.b, p: 0 });
+        }
+      } else {
       [['Desayuno', 'desayuno', 'Desayuno'], ['Comida', 'comida', 'Comida'], ['Cena', 'cena', 'Cena'], ['Noche', 'noche', 'Alojamiento (noche)']].forEach(function (cx) {
         var i = serv.indexOf(cx[0]); if (i < 0) return; var q = porServ[cx[0]] || { a: 0, n: 0, b: 0 };
         conceptos.push({ txt: cx[2] + ' · adulto', f: 'SUM(' + rango(L(1 + i * K)) + ')', u: q.a, p: cfgNum('precio.adulto.' + cx[1]) });
@@ -2138,6 +2174,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         var q = porServ[cx[0]] || { d: 0 };
         conceptos.push({ txt: cx[0] + ' (días)', f: 'COUNTIF(' + rango(UL) + ',"*' + cx[0] + '*")', u: q.d, p: cfgNum('precio.' + cx[1]) });
       });
+      }
       conceptos.forEach(function (cx) {
         ws.getCell(cC + fila).value = cx.txt; unir(fila, 0, nCol - 4);
         var u = ws.getCell(cU + fila); u.value = { formula: cx.f, result: cx.u }; u.alignment = { horizontal: 'right' };
@@ -2170,6 +2207,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       titulo('Condiciones');
       var cond = 'Niños de 0 a ' + gratis + ' años: gratis. De ' + (gratis + 1) + ' a ' + (adulto - 1) + ' años: precio de niño. A partir de ' + adulto + ' años: como adulto.';
       if (cfgNum('precio.solo_uso') != null) cond += '\nSolo uso de la casa (calefacción, luz, agua…): ' + euros(cfgNum('precio.solo_uso')) + ' por persona.';
+      if (pcX) cond += '\nPrecio cerrado por persona y noche (incluye comidas, alojamiento y salas): adulto ' + (pcX.a == null ? 'a consultar' : euros(pcX.a)) + '; niño ' + (pcX.n == null ? 'a consultar' : euros(pcX.n)) + '.';
       if (cfg('texto.condiciones')) cond += '\n' + cfg('texto.condiciones');
       parrafo(cond, 14 * Math.max(2, cond.split('\n').length + Math.floor(cond.length / 110)));
       var pie = cfg('texto.pie_pago').replace('{dias}', cfg('pago.dias_despues') || '5').replace('{casa}', cfg('casa.nombre')).replace('{iban}', cfg('casa.iban'));
