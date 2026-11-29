@@ -1572,3 +1572,9 @@ body[data-vista="reparto"] main {
   text-align: center;
   justify-content: center;
 }
+
+/* Casita para volver al panel (petición de Panel Casa, 29/11/2026) */
+.volver-panel { flex: none; margin-right: 10px; text-decoration: none; }
+.volver-panel ~ .barra-titulo { flex: 1 1 auto; }
+.volver-panel svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.volver-panel:active { opacity: .6; }
