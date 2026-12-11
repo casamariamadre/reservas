@@ -192,7 +192,7 @@
     return String(e).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (c ? ',' + (c < 10 ? '0' : '') + c : '') + ' €';
   }
   function resumenActual() { return ED ? resumenLocal() : INFO.resumen; }
-  var SIN_PAX = 'Sin número de personas no se puede hacer el presupuesto. Se actualizará al confirmar los detalles, un mes antes de la llegada.';
+  var SIN_PAX = 'Sin número de personas no se puede hacer el presupuesto. Se actualizará al confirmar los detalles, antes de la llegada.';
   /** Las líneas del presupuesto (también para el PDF). */
   function htmlResumen(R, enDoc) {
     var p = R && R.personas;
@@ -201,7 +201,7 @@
       (R.lineas || []).map(function (l) { return '<div class="pre-fila"><span>' + esc(l.txt) + '</span><b>' + (l.imp == null ? 'a consultar' : eur(l.imp)) + '</b></div>'; }).join('') +
       '<div class="pre-fila pre-total"><span><b>Total previsto</b></span><b>' + eur(R.total) + '</b></div>' +
       '<div class="pre-fila"><span>Total por persona' + (R.pagantes !== totalPax(p) ? ' <span class="hint">(entre ' + R.pagantes + ' que pagan)</span>' : '') + '</span><b>' + (R.pagantes ? eur(R.porPersona) : '—') + '</b></div>' +
-      '<div class="hint" style="margin:4px 0 6px">Es una estimación' + (R.consultar ? ' (algún precio, a consultar)' : '') + '. Un mes antes se actualizará este presupuesto.' + (p.bebes ? ' Los bebés (0 a ' + esc(R.gratisHasta || 4) + ' años) no pagan.' : '') + '</div>';
+      '<div class="hint" style="margin:4px 0 6px">Es una estimación' + (R.consultar ? ' (algún precio, a consultar)' : '') + '. Se actualizará antes de la llegada.' + (p.bebes ? ' Los bebés (0 a ' + esc(R.gratisHasta || 4) + ' años) no pagan.' : '') + '</div>';
   }
   function stepper(k, v, tit) {
     var et = tit.replace(/<[^>]+>/g, '').replace(/"/g, '');
@@ -241,7 +241,7 @@
   function avisoEstimacion() {
     if (avisoVisto) return; avisoVisto = true;
     var m = document.createElement('div'); m.className = 'fg-modal';
-    m.innerHTML = '<div class="fg-modal-caja"><p><b>Es una estimación.</b></p><p>Un mes antes se actualizará este presupuesto.</p><button type="button" class="b-pri">Entendido</button></div>';
+    m.innerHTML = '<div class="fg-modal-caja"><p><b>Es una estimación.</b></p><p>Se actualizará antes de la llegada.</p><button type="button" class="b-pri">Entendido</button></div>';
     document.body.appendChild(m);
     m.querySelector('button').onclick = function () { m.remove(); };
   }

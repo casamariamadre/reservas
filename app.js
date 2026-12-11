@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.6.9';
-  var VERSION_FECHA = '29/11/2026';
+  var VERSION = '2.6.10';
+  var VERSION_FECHA = '11/12/2026';
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false };
   var $ = function (s, el) { return (el || document).querySelector(s); };
@@ -761,6 +761,16 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     f.setUTCDate(f.getUTCDate() - ((f.getUTCDay() + 6) % 7));
     return f.toISOString().slice(0, 10);
   }
+  /** 2.6.10: lunes de la semana en que faltan «formulario.dias_antes» días (15 por defecto) para la entrada (igual que fechaAvisoDias_ del puente). */
+  function fechaAvisoForm(entrada) {
+    var p = String(entrada || '').split('-');
+    if (p.length < 3) return '';
+    var n = parseInt(cfg('formulario.dias_antes'), 10); if (!(n > 0)) n = 15;
+    var f = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+    f.setUTCDate(f.getUTCDate() - n);
+    f.setUTCDate(f.getUTCDate() - ((f.getUTCDay() + 6) % 7));
+    return f.toISOString().slice(0, 10);
+  }
   function diasDesde(marca, hoy) {
     var f = String(marca || '').slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return 0;
@@ -819,7 +829,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var f = r.formulario, fuera = hoy > r.entrada;
     var env = ultimaNota(r, ['Formulario: enlace enviado', 'Formulario: enlace compartido', 'Formulario: enlace copiado', 'Formulario: enlace creado']);
     var rec = ultimaNota(r, ['Formulario recibido']), apl = ultimaNota(r, ['Formulario aplicado']);
-    var tocaForm = (sinFz ? firmado : fz.pagada) && hoy >= fechaAviso(r.entrada);
+    var tocaForm = (sinFz ? firmado : fz.pagada) && hoy >= fechaAvisoForm(r.entrada);  // 2.6.10: a «formulario.dias_antes» días
     if (!f) P.push(fuera ? { t: 'Formulario', ap: 'formulario', e: 'pend', txt: 'No se envió', cq: '' }
       : { t: 'Formulario', ap: 'formulario', e: 'pend', txt: 'Sin enviar', cq: '', acc: { txt: 'Enviar', fn: function () { enviarEnlaceForm(r); } }, sig: tocaForm ? 'Enviar el formulario al grupo' : '' });
     else if (f.estado === 'Recibido') P.push({ t: 'Formulario', ap: 'formulario', e: 'aviso', txt: 'Recibido · falta revisar y aplicar', cq: cuandoQuien(rec) || fechaCorta(f.enviadoEl) + ' · Grupo',
@@ -984,7 +994,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<table style="width:100%;border-collapse:collapse;margin:4px 0">' + (R.lineas || []).map(function (l) { return '<tr><td style="padding:3px 0">' + esc(l.txt) + '</td><td style="text-align:right">' + euros(l.imp) + '</td></tr>'; }).join('') +
       '<tr><td style="padding:3px 0;border-top:1px solid #999"><b>Total previsto</b></td><td style="text-align:right;border-top:1px solid #999"><b>' + euros(R.total) + '</b></td></tr>' +
       '<tr><td style="padding:3px 0">Total por persona' + (R.pagantes !== nP ? ' (entre ' + R.pagantes + ' que pagan)' : '') + '</td><td style="text-align:right">' + (R.pagantes ? euros(R.porPersona) : '—') + '</td></tr></table>' +
-      '<p><small>Es una estimación. Un mes antes se actualizará este presupuesto.</small></p>' : '';
+      '<p><small>Es una estimación. Se actualizará antes de la llegada.</small></p>' : '';
     var firmaSvg = d.firma ? '<svg class="ct-firma" viewBox="0 0 600 200" preserveAspectRatio="xMidYMid meet"><path d="' + esc(d.firma) + '" fill="none" stroke="#123" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<div class="ct-firma vacia"></div>';
     return '<div class="hoja-doc contrato-doc">' + pre + cuerpo +
       '<h3 class="ct-h">INFORMACIÓN ' + (c.basico ? 'COMPLETA ' : '') + 'SOBRE PROTECCIÓN DE DATOS</h3>' + String(c.datos || '').split(/\n+/).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
@@ -1491,7 +1501,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       $$('#fTipo button').forEach(function (b) { b.classList.toggle('activo', b.dataset.t === tipoSel); });
       var bloq = tipoSel === 'Bloqueo';
       $('#fContacto').hidden = bloq; $('#fEstadoBloque').hidden = bloq;
-      $('#fHabsBloque').hidden = true;  // 2.5.1: el reparto se hace en Gestionar (un mes antes); aquí solo las personas
+      $('#fHabsBloque').hidden = true;  // 2.5.1: el reparto se hace en Gestionar (antes de la llegada); aquí solo las personas
       $('#fPersBloque').hidden = bloq; $('#fFianzaBloque').hidden = bloq;
       $('#fTitGrupo').textContent = bloq ? 'Motivo' : 'Grupo';
       $('#fLblGrupo').textContent = bloq ? 'Motivo del bloqueo (p. ej., DESCANSO)' : 'Nombre del grupo / retiro *';
