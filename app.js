@@ -1383,7 +1383,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var comidas = f.comidas === 'Sí' || f.comidas === 'No' ? f.comidas : 'Sí';
     var defE = aj.horaEntrada || '18:00', defS = aj.horaSalida || '16:00';
     function nuevoDia() { return tipoSel === 'Día / sala' && !(r && tipo(r) === 'Día / sala' && !r.comidas); }
-    function verHoras() { return !!r || tipoSel === 'Bloqueo' || (nuevoDia() && comidas === 'No'); }
+    function verHoras() { return !!r || tipoSel !== 'Alojamiento'; }  // Día / sala: el gestor pone una hora (con comidas, aproximada: la confirma el grupo)
 
     function huellaForm(d, asigMap) {
       var t = TIPOS.indexOf(d.tipo) >= 0 ? d.tipo : 'Alojamiento';
@@ -1441,7 +1441,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     /** 2.7.0: nueva sin horas → por confirmar; nueva con horas (Bloqueo, Día / sala sin comidas) → confirmada;
         al editar, si el gestor cambia las horas → confirmada; si no, se queda como estaba. */
     function horaConfLeer() {
-      if (!r) return verHoras() ? 'Sí' : 'No';
+      if (!r) return tipoSel === 'Alojamiento' || (nuevoDia() && comidas === 'Sí') ? 'No' : 'Sí';
       var he = $('#fHEnt').value, hs = $('#fHSal').value;
       return (he && he !== r.horaEntrada) || (hs && hs !== r.horaSalida) ? 'Sí' : undefined;
     }
@@ -1547,7 +1547,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     // 2.7.0: comidas (Día / sala) y horas visibles o «por confirmar»
     function pintaComidas() {
       $$('#fComidas button').forEach(function (b) { b.classList.toggle('activo', b.dataset.c === comidas); });
-      $('#fComidasAyuda').textContent = comidas === 'Sí' ? 'Sin condiciones ni fianza. El grupo rellenará el formulario (horas, personas, comidas y alergias). La reserva la confirmas tú.'
+      $('#fComidasAyuda').textContent = comidas === 'Sí' ? 'Sin condiciones ni fianza. El grupo rellenará el formulario (confirma las horas, personas, comidas y alergias). La reserva la confirmas tú.'
         : 'Sin condiciones, fianza ni formulario. Indica aquí la hora de llegada y de salida. La reserva la confirmas tú.';
       pintaHoras();
     }
@@ -1555,7 +1555,10 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var ver = verHoras();
       $('#fHEntL').hidden = !ver; $('#fHSalL').hidden = !ver;
       var nota = !ver ? 'Hora por confirmar: el grupo la confirma o la cambia en su formulario (por defecto, entrada ' + defE + ' y salida ' + defS + ').'
-        : (r && r.horaConfirmada === 'No' ? 'Hora por confirmar (la indicará el grupo en su formulario). Si la cambias aquí, queda confirmada.' : '');
+        : (r && r.horaConfirmada === 'No' ? 'Hora por confirmar (la indicará el grupo en su formulario). Si la cambias aquí, queda confirmada.'
+        : (!r && nuevoDia() && comidas === 'Sí' ? 'Hora aproximada: el grupo la confirma o la cambia en su formulario.' : ''));
+      // Día / sala nuevo: si siguen las horas de alojamiento, se proponen las de un día (10:00 a 18:00)
+      if (!r && tipoSel === 'Día / sala' && $('#fHEnt').value === defE && $('#fHSal').value === defS) { $('#fHEnt').value = '10:00'; $('#fHSal').value = '18:00'; }
       $('#fHoraNota').textContent = nota; $('#fHoraNota').hidden = !nota;
     }
     $('#fComidas').onclick = function (e) { var b = e.target.closest('button'); if (b) { comidas = b.dataset.c; pintaComidas(); revisarFechas(); guardarBorrador(); } };

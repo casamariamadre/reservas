@@ -462,8 +462,8 @@
     ['hLleg', 'hSal'].forEach(function (idh) {
       var el = $('#' + idh); if (!el) return;
       el.onchange = function () {
+        var antes = serviciosPosibles();  // con las horas de antes
         leer();
-        var antes = serviciosPosibles();
         F.horasOk = true;
         if (!horasValidas()) { pintar(); return avisoHoras('La hora de salida debe ser posterior a la de llegada.'); }
         var tot = totalPersonas(), ahora = serviciosPosibles();
