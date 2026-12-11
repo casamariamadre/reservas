@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.6.10';
-  var VERSION_FECHA = '11/12/2026';
+  var VERSION = '2.6.11';
+  var VERSION_FECHA = '12/12/2026';
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false };
   var $ = function (s, el) { return (el || document).querySelector(s); };
@@ -990,7 +990,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }).join('');
     // 2.5.3: el presupuesto resumido va al principio (un solo PDF con presupuesto y condiciones)
     var R = doc.presupuesto, pp = R && R.personas, nP = pp ? pp.adultos + pp.ninos + pp.bebes : 0;
-    var pre = nP ? '<h3 class="ct-h">PRESUPUESTO</h3><p><b>' + nP + (nP === 1 ? ' persona' : ' personas') + '</b> · ' + pp.adultos + (pp.adultos === 1 ? ' adulto' : ' adultos') + ' · ' + pp.ninos + (pp.ninos === 1 ? ' niño' : ' niños') + ' · ' + pp.bebes + (pp.bebes === 1 ? ' bebé' : ' bebés') + '</p>' +
+    var pre = nP ? '<h3 class="ct-h">PRESUPUESTO</h3><p><b>' + nP + (nP === 1 ? ' persona' : ' personas') + '</b> · ' + pp.adultos + (pp.adultos === 1 ? ' adulto' : ' adultos') + (pp.ninos ? ' · ' + pp.ninos + (pp.ninos === 1 ? ' niño' : ' niños') : '') + (pp.bebes ? ' · ' + pp.bebes + (pp.bebes === 1 ? ' bebé' : ' bebés') : '') + '</p>' +  // 2.6.11: niños solo si hay
       '<table style="width:100%;border-collapse:collapse;margin:4px 0">' + (R.lineas || []).map(function (l) { return '<tr><td style="padding:3px 0">' + esc(l.txt) + '</td><td style="text-align:right">' + euros(l.imp) + '</td></tr>'; }).join('') +
       '<tr><td style="padding:3px 0;border-top:1px solid #999"><b>Total previsto</b></td><td style="text-align:right;border-top:1px solid #999"><b>' + euros(R.total) + '</b></td></tr>' +
       '<tr><td style="padding:3px 0">Total por persona' + (R.pagantes !== nP ? ' (entre ' + R.pagantes + ' que pagan)' : '') + '</td><td style="text-align:right">' + (R.pagantes ? euros(R.porPersona) : '—') + '</td></tr></table>' +
@@ -1651,11 +1651,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var maxA = 0, maxN = 0, maxB = 0;
     (r.servicios || []).forEach(function (x) { maxA = Math.max(maxA, x.adultos); maxN = Math.max(maxN, x.ninos); maxB = Math.max(maxB, x.bebes); });
     if (!(r.servicios || []).length) maxA = r.personas || 0;
-    function num(idc, v, lbl) { return '<label class="sv-num"><span>' + lbl + '</span><input class="entrada" type="number" inputmode="numeric" min="0" max="999" id="' + idc + '" value="' + (v ? v : '') + '" placeholder="0"></label>'; }
+    function num(idc, v, lbl, cls) { return '<label class="sv-num' + (cls ? ' ' + cls : '') + '"><span>' + lbl + '</span><input class="entrada" type="number" inputmode="numeric" min="0" max="999" id="' + idc + '" value="' + (v ? v : '') + '" placeholder="0"></label>'; }
     function filaComida(t, nombre) {
       var x = m[t + '|' + nombre] || {};
-      return '<div class="sv-fila"><b>' + nombre + '</b>' + num('a_' + t + '_' + nombre, x.adultos, 'Adultos') + num('n_' + t + '_' + nombre, x.ninos, 'Niños') +
-        num('b_' + t + '_' + nombre, x.bebes, '0 a ' + (cfg('edad.gratis_hasta') || 4)) + '</div>';
+      return '<div class="sv-fila"><b>' + nombre + '</b>' + num('a_' + t + '_' + nombre, x.adultos, 'Adultos') + num('n_' + t + '_' + nombre, x.ninos, 'Niños', 'sv-menor') +
+        num('b_' + t + '_' + nombre, x.bebes, '0 a ' + (cfg('edad.gratis_hasta') || 4), 'sv-menor') + '</div>';
     }
     var bloquesDias = dias.map(function (t, i) {
       var ultimo = i === dias.length - 1;
@@ -1670,16 +1670,18 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     function campo(idc, lbl, v, extra) { return '<label class="campo"><span>' + lbl + '</span><input class="entrada" id="' + idc + '" value="' + esc(v || '') + '"' + (extra || '') + ' autocomplete="off"></label>'; }
     vista.innerHTML = botonVolver() +
       '<div class="tarjeta"><h2>' + esc(r.grupo) + '</h2><p class="sub" style="margin:-6px 0 0">' + esc(legible(r.entrada)) + ' ' + esc(r.horaEntrada) + ' → ' + esc(legible(r.salida)) + ' ' + esc(r.horaSalida) + '</p></div>' +
+      '<div id="svMenores">' +  // 2.6.11: niños y bebés ocultos tras «¿Hay menores…?»
       '<div class="tarjeta"><h2>Personas</h2>' +
-      '<div class="sv-pers">' + num('pA', maxA, 'Adultos (desde ' + (cfg('edad.adulto_desde') || 9) + ' años)') + num('pN', maxN, 'Niños de ' + ((+cfg('edad.gratis_hasta') || 4) + 1) + ' a ' + ((+cfg('edad.adulto_desde') || 9) - 1)) + num('pB', maxB, 'Niños de 0 a ' + (cfg('edad.gratis_hasta') || 4) + ' (gratis)') + '</div>' +
+      '<label class="campo"><span>¿Hay menores de ' + (cfg('edad.adulto_desde') || 9) + ' años en el grupo?</span></label><div class="segmento" id="svMen" style="margin-bottom:12px"><button type="button" data-m="No">No</button><button type="button" data-m="Sí">Sí</button></div>' +
+      '<div class="sv-pers">' + num('pA', maxA, 'Adultos (desde ' + (cfg('edad.adulto_desde') || 9) + ' años)') + num('pN', maxN, 'Niños de ' + ((+cfg('edad.gratis_hasta') || 4) + 1) + ' a ' + ((+cfg('edad.adulto_desde') || 9) - 1), 'sv-menor') + num('pB', maxB, 'Niños de 0 a ' + (cfg('edad.gratis_hasta') || 4) + ' (gratis)', 'sv-menor') + '</div>' +
       '<button type="button" class="btn sec ancho" id="svAuto" style="margin-top:10px">Rellenar todos los días según el horario</button>' +
       '<p class="sub" style="margin:8px 0 0;font-size:13px">Pone estas personas en cada comida y noche que cae dentro de la estancia. Después puedes corregir cualquier día.</p>' +
-      (aloj ? '<h3 style="margin:16px 0 4px">Precio cerrado (opcional)</h3><div class="dos">' +
+      (aloj ? '<h3 style="margin:16px 0 4px">Precio cerrado (opcional)</h3><div class="dos sv-pc">' +
         campo('pcA', 'Por adulto y noche (€)', g.precioAdulto, ' inputmode="decimal" maxlength="12" placeholder="—"') +
-        campo('pcN', 'Por niño y noche (€)', g.precioNino, ' inputmode="decimal" maxlength="12" placeholder="—"') + '</div>' +
+        '<div class="sv-menor">' + campo('pcN', 'Por niño y noche (€)', g.precioNino, ' inputmode="decimal" maxlength="12" placeholder="—"') + '</div></div>' +
         '<p class="sub" style="margin:4px 0 0;font-size:13px">Si lo rellenas, sustituye a los precios de cada servicio: incluye comidas, alojamiento y salas. Se multiplica por las personas de cada noche. Vacío: precios normales.</p>' : '') +
       '</div>' +
-      '<div class="tarjeta"><h2>Servicios por día</h2>' + bloquesDias + '</div>' +
+      '<div class="tarjeta"><h2>Servicios por día</h2>' + bloquesDias + '</div></div>' +
       '<div class="tarjeta"><h2>Datos para los documentos</h2>' +
       campo('gRep', 'Representante que firma', g.representante, ' maxlength="120"') +
       campo('gDni', 'DNI', g.dni, ' maxlength="30"') +
@@ -1718,6 +1720,27 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       $('#svTotal').innerHTML = 'Previsto: <b>' + euros(c.total) + '</b>' + (c.consultar ? ' <small>+ a consultar</small>' : '');
     }
     total();
+    // 2.6.11: «¿Hay menores…?» Empieza en «Sí» si hay algún niño o bebé (o precio cerrado por niño); al pasar a «No» se ponen a 0.
+    var men = !!(maxN || maxB || (aloj && String(g.precioNino || '').trim()));
+    function pintaMen() {
+      $('#svMenores').classList.toggle('sin-menores', !men);
+      $$('#svMen button').forEach(function (b) { b.classList.toggle('activo', (b.dataset.m === 'Sí') === men); });
+    }
+    pintaMen();
+    $('#svMen').onclick = function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      var quiere = b.dataset.m === 'Sí';
+      if (quiere === men) return;
+      if (quiere) { men = true; return pintaMen(); }
+      var campos = $$('#svMenores .sv-menor input').filter(function (i) { return String(i.value || '').trim() !== '' && String(i.value).trim() !== '0'; });
+      if (!campos.length) { men = false; return pintaMen(); }
+      var conPrecio = campos.some(function (i) { return i.id === 'pcN'; });
+      confirmar('Se pondrán a 0 los niños y los menores de ' + (cfg('edad.gratis_hasta') || 4) + ' años de todos los días' + (conPrecio ? ' y se borrará el precio cerrado por niño' : '') + '. ¿Seguro?', 'Poner a 0', true).then(function (si) {
+        if (!si) return;
+        campos.forEach(function (i) { i.value = ''; });
+        men = false; pintaMen(); total();
+      });
+    };
     vista.oninput = function () { if ($('#svTotal')) total(); };
     $$('.sv-salas input').forEach(function (e) { e.onchange = function () { e.parentNode.classList.toggle('activo', e.checked); total(); }; });
     $('#svAuto').onclick = function () {
@@ -1887,9 +1910,10 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var impFz = importeFianza(r, c);
     var hoy = legible(hoyTxt());
 
-    var condHtml = '<div class="hd-cond"><b>Condiciones</b><br>Niños de 0 a ' + gratis + ' años: gratis. De ' + (gratis + 1) + ' a ' + (adulto - 1) + ' años: precio de niño. A partir de ' + adulto + ' años: como adulto.<br>' +
+    var hayMenHoja = !!(niMax || beMax);  // 2.6.11: edades y precio de niño solo si hay menores
+    var condHtml = '<div class="hd-cond"><b>Condiciones</b><br>' + (hayMenHoja ? 'Niños de 0 a ' + gratis + ' años: gratis. De ' + (gratis + 1) + ' a ' + (adulto - 1) + ' años: precio de niño. A partir de ' + adulto + ' años: como adulto.<br>' : '') +
       (cfgNum('precio.solo_uso') != null ? 'Solo uso de la casa (calefacción, luz, agua…): ' + euros(cfgNum('precio.solo_uso')) + ' por persona.<br>' : '') +
-      (c.cerrado ? 'Precio cerrado por persona y noche (incluye comidas, alojamiento y salas): adulto ' + (c.cerrado.a == null ? 'a consultar' : euros(c.cerrado.a)) + '; niño ' + (c.cerrado.n == null ? 'a consultar' : euros(c.cerrado.n)) + '.<br>' : '') +
+      (c.cerrado ? 'Precio cerrado por persona y noche (incluye comidas, alojamiento y salas): adulto ' + (c.cerrado.a == null ? 'a consultar' : euros(c.cerrado.a)) + (hayMenHoja ? '; niño ' + (c.cerrado.n == null ? 'a consultar' : euros(c.cerrado.n)) : '') + '.<br>' : '') +
       (cfg('texto.condiciones') ? esc(cfg('texto.condiciones')) + (liq ? '' : '<br>') : '') +
       (liq ? '' : 'Las cantidades se ajustan en la liquidación a los servicios realmente prestados.') + '</div>';
 
@@ -2092,8 +2116,10 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       });
       // Columnas: Día + (adultos, niños, 0 a 4) por servicio + Salas
       var serv = COMIDAS.map(function (x) { return x[0]; }); if (aloj) serv.push('Noche');
-      var K = 3, nCol = 2 + serv.length * K; // A = día, luego grupos de 3, última = salas
-      var anchos = [16]; serv.forEach(function () { anchos.push(8, 8, 7); }); anchos.push(22); anchos[nCol - 2] = Math.max(anchos[nCol - 2], 12); anchos[nCol - 3] = Math.max(anchos[nCol - 3], 10);
+      // 2.6.11: sin niños ni bebés, una sola columna «Personas» por servicio
+      var conMen = (r.servicios || []).some(function (x) { return SALAS.indexOf(x.servicio) < 0 && ((x.ninos || 0) > 0 || (x.bebes || 0) > 0); });
+      var K = conMen ? 3 : 1, nCol = 2 + serv.length * K; // A = día, luego grupos de K, última = salas
+      var anchos = [conMen ? 16 : 18]; serv.forEach(function () { if (conMen) anchos.push(8, 8, 7); else anchos.push(13); }); anchos.push(22); anchos[nCol - 2] = Math.max(anchos[nCol - 2], 12); anchos[nCol - 3] = Math.max(anchos[nCol - 3], 10);
       ws.columns = anchos.map(function (w) { return { width: w }; });
       function L(n) { var s = ''; n++; while (n > 0) { var k = (n - 1) % 26; s = String.fromCharCode(65 + k) + s; n = Math.floor((n - 1) / 26); } return s; } // 0 → A
       var UL = L(nCol - 1);
@@ -2132,7 +2158,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       titulo('Servicios por día');
       var f1 = fila, f2 = fila + 1;
       ws.getCell('A' + f1).value = 'Día'; ws.mergeCells('A' + f1 + ':A' + f2);
-      serv.forEach(function (s, i) { var col = 1 + i * K; ws.getCell(L(col) + f1).value = s; unir(f1, col, col + K - 1); ws.getCell(L(col) + f2).value = 'Adultos'; ws.getCell(L(col + 1) + f2).value = 'Niños'; ws.getCell(L(col + 2) + f2).value = '0-' + gratis; });
+      serv.forEach(function (s, i) { var col = 1 + i * K; ws.getCell(L(col) + f1).value = s; if (K > 1) unir(f1, col, col + K - 1); if (!conMen) { ws.getCell(L(col) + f2).value = 'Personas'; return; } ws.getCell(L(col) + f2).value = 'Adultos'; ws.getCell(L(col + 1) + f2).value = 'Niños'; ws.getCell(L(col + 2) + f2).value = '0-' + gratis; });
       ws.getCell(UL + f1).value = 'Salas'; ws.mergeCells(UL + f1 + ':' + UL + f2);
       [f1, f2].forEach(function (f) { for (var k = 0; k < nCol; k++) { var x = ws.getCell(L(k) + f); x.font = { bold: true, size: f === f1 ? 9.5 : 8.5, color: { argb: 'FF444444' } }; x.alignment = { horizontal: k === 0 || k === nCol - 1 ? 'left' : 'center', vertical: 'middle' }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SUAVE } }; } });
       for (k = 0; k < nCol; k++) borde(ws.getCell(L(k) + f2), true);
@@ -2142,9 +2168,12 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         ws.getCell('A' + fila).value = diaCorto(t); ws.getCell('A' + fila).font = { bold: true };
         serv.forEach(function (s, i) {
           var x = m[t + '|' + s] || {}, col = 1 + i * K;
-          var ca = ws.getCell(L(col) + fila), cn = ws.getCell(L(col + 1) + fila), cb = ws.getCell(L(col + 2) + fila);
-          ca.value = x.adultos || null; cn.value = x.ninos || null; cb.value = x.bebes || null;
-          ca.alignment = cn.alignment = cb.alignment = { horizontal: 'center' };
+          var ca = ws.getCell(L(col) + fila);
+          ca.value = x.adultos || null; ca.alignment = { horizontal: 'center' };
+          if (!conMen) return;
+          var cn = ws.getCell(L(col + 1) + fila), cb = ws.getCell(L(col + 2) + fila);
+          cn.value = x.ninos || null; cb.value = x.bebes || null;
+          cn.alignment = cb.alignment = { horizontal: 'center' };
         });
         ws.getCell(UL + fila).value = SALAS.filter(function (sa) { return m[t + '|' + sa]; }).join(', ') || null;
         for (var k = 0; k < nCol; k++) borde(ws.getCell(L(k) + fila));
@@ -2167,18 +2196,18 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         var iN = serv.indexOf('Noche'), qN = porServ.Noche || { a: 0, n: 0, b: 0 };
         if (iN >= 0) {
           conceptos.push({ txt: 'Precio cerrado · adulto (noches)', f: 'SUM(' + rango(L(1 + iN * K)) + ')', u: qN.a, p: pcX.a });
-          conceptos.push({ txt: 'Precio cerrado · niño (noches)', f: 'SUM(' + rango(L(2 + iN * K)) + ')', u: qN.n, p: pcX.n });
-          if (qN.b) conceptos.push({ txt: '0 a ' + gratis + ' años (noches, gratis)', f: 'SUM(' + rango(L(3 + iN * K)) + ')', u: qN.b, p: 0 });
+          if (conMen) conceptos.push({ txt: 'Precio cerrado · niño (noches)', f: 'SUM(' + rango(L(2 + iN * K)) + ')', u: qN.n, p: pcX.n });
+          if (conMen && qN.b) conceptos.push({ txt: '0 a ' + gratis + ' años (noches, gratis)', f: 'SUM(' + rango(L(3 + iN * K)) + ')', u: qN.b, p: 0 });
         }
       } else {
       [['Desayuno', 'desayuno', 'Desayuno'], ['Comida', 'comida', 'Comida'], ['Cena', 'cena', 'Cena'], ['Noche', 'noche', 'Alojamiento (noche)']].forEach(function (cx) {
         var i = serv.indexOf(cx[0]); if (i < 0) return; var q = porServ[cx[0]] || { a: 0, n: 0, b: 0 };
         conceptos.push({ txt: cx[2] + ' · adulto', f: 'SUM(' + rango(L(1 + i * K)) + ')', u: q.a, p: cfgNum('precio.adulto.' + cx[1]) });
-        conceptos.push({ txt: cx[2] + ' · niño', f: 'SUM(' + rango(L(2 + i * K)) + ')', u: q.n, p: cfgNum('precio.nino.' + cx[1]) });
+        if (conMen) conceptos.push({ txt: cx[2] + ' · niño', f: 'SUM(' + rango(L(2 + i * K)) + ')', u: q.n, p: cfgNum('precio.nino.' + cx[1]) });
       });
       [['Desayuno', 'Desayuno'], ['Comida', 'Comida'], ['Cena', 'Cena'], ['Noche', 'Alojamiento (noche)']].forEach(function (cx) {
         var i = serv.indexOf(cx[0]); if (i < 0) return; var q = porServ[cx[0]] || { b: 0 };
-        if (q.b) conceptos.push({ txt: cx[1] + ' · 0 a ' + gratis + ' años (gratis)', f: 'SUM(' + rango(L(3 + i * K)) + ')', u: q.b, p: 0 });
+        if (conMen && q.b) conceptos.push({ txt: cx[1] + ' · 0 a ' + gratis + ' años (gratis)', f: 'SUM(' + rango(L(3 + i * K)) + ')', u: q.b, p: 0 });
       });
       [['Salón', 'salon'], ['Salas', 'salas'], ['Capilla', 'capilla'], ['Garaje', 'garaje']].forEach(function (cx) {
         var q = porServ[cx[0]] || { d: 0 };
@@ -2215,10 +2244,10 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         unir(fila, 0, nCol - 1); ws.getRow(fila).height = alto; fila++;
       }
       titulo('Condiciones');
-      var cond = 'Niños de 0 a ' + gratis + ' años: gratis. De ' + (gratis + 1) + ' a ' + (adulto - 1) + ' años: precio de niño. A partir de ' + adulto + ' años: como adulto.';
-      if (cfgNum('precio.solo_uso') != null) cond += '\nSolo uso de la casa (calefacción, luz, agua…): ' + euros(cfgNum('precio.solo_uso')) + ' por persona.';
-      if (pcX) cond += '\nPrecio cerrado por persona y noche (incluye comidas, alojamiento y salas): adulto ' + (pcX.a == null ? 'a consultar' : euros(pcX.a)) + '; niño ' + (pcX.n == null ? 'a consultar' : euros(pcX.n)) + '.';
-      if (cfg('texto.condiciones')) cond += '\n' + cfg('texto.condiciones');
+      var cond = conMen ? 'Niños de 0 a ' + gratis + ' años: gratis. De ' + (gratis + 1) + ' a ' + (adulto - 1) + ' años: precio de niño. A partir de ' + adulto + ' años: como adulto.' : '';
+      if (cfgNum('precio.solo_uso') != null) cond += (cond ? '\n' : '') + 'Solo uso de la casa (calefacción, luz, agua…): ' + euros(cfgNum('precio.solo_uso')) + ' por persona.';
+      if (pcX) cond += (cond ? '\n' : '') + 'Precio cerrado por persona y noche (incluye comidas, alojamiento y salas): adulto ' + (pcX.a == null ? 'a consultar' : euros(pcX.a)) + (conMen ? '; niño ' + (pcX.n == null ? 'a consultar' : euros(pcX.n)) : '') + '.';
+      if (cfg('texto.condiciones')) cond += (cond ? '\n' : '') + cfg('texto.condiciones');
       parrafo(cond, 14 * Math.max(2, cond.split('\n').length + Math.floor(cond.length / 110)));
       var pie = cfg('texto.pie_pago').replace('{dias}', cfg('pago.dias_despues') || '5').replace('{casa}', cfg('casa.nombre')).replace('{iban}', cfg('casa.iban'));
       if (pie) parrafo(pie, 14 * Math.max(2, 1 + Math.floor(pie.length / 110)));
@@ -2406,7 +2435,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     vista.innerHTML = botonVolver() +
       '<div class="tarjeta"><h2>' + esc(r.grupo) + '</h2><p class="sub" style="margin:-6px 0 0">Recibido el ' + marcaCorta(f.enviadoEl) + ' · estado: <b>' + esc(f.estado) + '</b></p>%%RESUMEN%%</div>' +
       '<div class="tarjeta"><h2>Personas</h2>' +
-      fila('Adultos (desde ' + adulto + ')', p.adultos) + fila('Niños de ' + (+gratis + 1) + ' a ' + (adulto - 1), p.ninos) + fila('Niños de 0 a ' + gratis, p.bebes) +
+      fila('Adultos (desde ' + adulto + ')', p.adultos) + (p.ninos ? fila('Niños de ' + (+gratis + 1) + ' a ' + (adulto - 1), p.ninos) : '') + (p.bebes ? fila('Niños de 0 a ' + gratis, p.bebes) : '') +  // 2.6.11
       fila('Total en la reserva', pers, r.personas, 'personas') + '</div>' +
       '<div class="tarjeta"><h2>Contacto y datos para documentos</h2>' +
       fila('Responsable', c.responsable != null ? c.responsable : '', r.responsable, 'responsable', true) +
@@ -2419,7 +2448,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
           fila('Dirección', g.direccion, gd.direccion || '') + fila('Cargo', g.cargo, gd.cargo || '') +
         '</div>' +
       '</details></div>' +
-      '<div class="tarjeta"><h2>Servicios y salas</h2><p class="sub" style="margin:-4px 0 8px;font-size:13px">Total de personas en cada servicio (incluidos los de 0 a ' + gratis + '). Al aplicar se reparte: primero los de 0 a ' + gratis + ', luego los niños y el resto, adultos.</p>' + (dias.length ? dias.map(function (t) {
+      '<div class="tarjeta"><h2>Servicios y salas</h2><p class="sub" style="margin:-4px 0 8px;font-size:13px">Total de personas en cada servicio' + (p.ninos || p.bebes ? ' (incluidos los de 0 a ' + gratis + '). Al aplicar se reparte: primero los de 0 a ' + gratis + ', luego los niños y el resto, adultos.' : '.') + '</p>' + (dias.length ? dias.map(function (t) {
         return '<div class="dato"><span>' + esc(diaCorto(t)) + '</span><span>' + esc((porSv[t] || []).join(' · ')) + (salas[t] ? '<br><small class="sub">' + esc(salas[t].join(', ')) + '</small>' : '') + '</span></div>';
       }).join('') : '<p class="sub">Sin servicios.</p>') +
       (r.servicios && r.servicios.length ? '<p class="sub" style="margin:8px 0 0;font-size:13px">Al aplicar se sustituyen los servicios que tiene ahora la reserva.</p>' : '') + '</div>' +
@@ -2821,7 +2850,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<div><small>ENTRADA</small>' + esc(diaSemana(r.entrada)) + ', ' + esc(r.horaEntrada) + '</div>' +
       '<div><small>SALIDA</small>' + esc(diaSemana(r.salida)) + ', ' + esc(r.horaSalida) + '</div>' +
       '<div><small>PERNOCTAN</small>' + T.p + ' personas en ' + d.items.length + ' habitaciones · ' + n + ' noches</div>' +
-      '<div><small>NIÑOS DE 0 A ' + (cfg('edad.gratis_hasta') || 4) + '</small>' + (bebes ? bebes + ' (no ocupan cama; consultar si necesitan algo)' : 'ninguno') + '</div></div>' +
+      (bebes ? '<div><small>NIÑOS DE 0 A ' + (cfg('edad.gratis_hasta') || 4) + '</small>' + bebes + ' (no ocupan cama; consultar si necesitan algo)</div>' : '') + '</div>' +  // 2.6.11
       '<h4>Plano</h4>' + plano(r.asignaciones, r) +
       '<h4>Preparación por habitación</h4><table class="hd-tabla"><tr><th class="l">Hab.</th><th class="l">Tipo</th><th>Pax</th><th>Juegos cama</th><th>Toallas grandes</th><th>Toallas pequeñas</th><th>Papel</th><th>Gel</th></tr>' +
       (filas || '<tr><td class="l" colspan="8">Sin habitaciones asignadas.</td></tr>') +

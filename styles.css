@@ -1578,3 +1578,9 @@ body[data-vista="reparto"] main {
 .volver-panel ~ .barra-titulo { flex: 1 1 auto; }
 .volver-panel svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .volver-panel:active { opacity: .6; }
+
+/* 2.6.11: «¿Hay menores…?» en «Servicios y datos»: sin menores se ocultan niños y bebés */
+.sin-menores .sv-menor { display: none !important; }
+.sin-menores .sv-pers { grid-template-columns: minmax(0, 1fr); }
+.sin-menores .sv-fila { grid-template-columns: 84px minmax(0, 1fr); }
+.sin-menores .sv-pc { grid-template-columns: 1fr; }

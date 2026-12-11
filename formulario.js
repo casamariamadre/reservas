@@ -198,10 +198,14 @@
     }).join('');
     var cab = '<tr><th></th>' + ds.map(function (t) { return '<th>' + corto(t) + '</th>'; }).join('') + '</tr>';
     var gratis = aj('edad.gratis_hasta') || '4', adulto = aj('edad.adulto_desde') || '9';
+    // 2.6.11: niños y bebés solo si el grupo dice que hay menores (abierto si ya hay alguno)
+    if (F.personas.ninos || F.personas.bebes) F.menores = true; else if (F.menores == null) F.menores = false;
     return '<div><h2>Personas y servicios</h2><div class="hint">Solo número de personas. No necesitamos nombres ni edades.</div></div>' +
       '<div class="card">' + stepper('adultos', F.personas.adultos, 'Adultos', 'Desde ' + adulto + ' años') +
-      stepper('ninos', F.personas.ninos, 'Niños de ' + (+gratis + 1) + ' a ' + (+adulto - 1) + ' años') +
-      stepper('bebes', F.personas.bebes, 'Niños de 0 a ' + gratis + ' años', 'Gratis') +
+      '<div style="font-size:14px;margin-top:12px">¿Hay menores de ' + adulto + ' años en el grupo?</div>' +
+      '<div class="seg"><button type="button" data-men="no" class="' + (F.menores ? '' : 'on') + '">No</button><button type="button" data-men="si" class="' + (F.menores ? 'on' : '') + '">Sí</button></div>' +
+      (F.menores ? stepper('ninos', F.personas.ninos, 'Niños de ' + (+gratis + 1) + ' a ' + (+adulto - 1) + ' años') +
+      stepper('bebes', F.personas.bebes, 'Niños de 0 a ' + gratis + ' años', 'Gratis') : '') +
       (F.personas.bebes ? '<div class="hint" style="padding:8px 0 2px">' + AVISO_BEBES + '</div>' : '') + '</div>' +
       '<div class="card"><div class="card-tit">¿Cuántos en cada servicio?</div><div class="hint" style="margin-bottom:6px">Ya está rellenado con el total de personas según el horario' + (F.personas.bebes ? ', <b>incluidos los niños de 0 a ' + gratis + ' años</b>' : '') + '. Cambie solo lo que no sea así.</div>' +
       '<div class="tabla-wrap"><table class="g">' + cab + filas + '</table></div></div>' +
@@ -303,7 +307,7 @@
     function paga(edad) { return ['desayuno', 'comida', 'cena', 'noche'].some(function (k) { return (precio('precio.' + edad + '.' + k) || 0) > 0; }); }
     var pagan = (paga('adulto') ? p.adultos : 0) + (paga('nino') ? p.ninos : 0);
     return '<div class="card"><div class="card-tit pri">Presupuesto estimado</div>' +
-      '<div class="pre-pers"><b>' + pl(n, 'persona', 'personas') + '</b> · ' + pl(p.adultos, 'adulto', 'adultos') + ' · ' + pl(p.ninos, 'niño', 'niños') + ' · ' + pl(p.bebes, 'bebé', 'bebés') + '</div>' + filas +
+      '<div class="pre-pers"><b>' + pl(n, 'persona', 'personas') + '</b> · ' + pl(p.adultos, 'adulto', 'adultos') + (p.ninos ? ' · ' + pl(p.ninos, 'niño', 'niños') : '') + (p.bebes ? ' · ' + pl(p.bebes, 'bebé', 'bebés') : '') + '</div>' + filas +
       '<div class="pre-fila pre-total"><span><b>Total previsto</b></span><b>' + eur(c.total) + '</b></div>' +
       '<div class="pre-fila"><span>Total por persona' + (pagan !== n ? ' <span class="hint">(entre ' + pagan + ' que pagan)</span>' : '') + '</span><b>' + (pagan ? eur(c.total / pagan) : '—') + '</b></div>' +
       '<div class="hint" style="margin-top:6px">Es una estimación de alojamiento y comidas' + (c.falta ? ' (algún precio, a consultar)' : '') + '; las salas se presupuestan aparte. La Casa le enviará el presupuesto actualizado con estos datos.' + (p.bebes ? ' Los bebés (0 a ' + (aj('edad.gratis_hasta') || 4) + ' años) no pagan.' : '') + '</div></div>';
@@ -414,6 +418,20 @@
         }
       };
     });
+    $$('[data-men]').forEach(function (b) {  // 2.6.11
+      b.onclick = function () {
+        leer();
+        if (b.dataset.men === 'si') { F.menores = true; return pintar(); }
+        if (!F.personas.ninos && !F.personas.bebes) { F.menores = false; return pintar(); }
+        preguntar('Se pondrán a 0 los niños de ' + ((+aj('edad.gratis_hasta') || 4) + 1) + ' a ' + ((+aj('edad.adulto_desde') || 9) - 1) + ' años y los de 0 a ' + (aj('edad.gratis_hasta') || 4) + '. ¿Seguro?', 'Poner a 0', function () {
+          leer();
+          var antes = totalPersonas();
+          F.personas.ninos = 0; F.personas.bebes = 0; F.menores = false;
+          rellenarServicios(antes);
+          pintar();
+        });
+      };
+    });
     $$('[data-al]').forEach(function (b) {
       b.onclick = function () {
         leer();
@@ -430,6 +448,15 @@
         var n = e.closest('.per').querySelector('.per-cab .hint'); n.textContent = a.alergenos.length ? a.alergenos.length + ' marcada' + (a.alergenos.length === 1 ? '' : 's') : '';
       };
     });
+  }
+
+  /** 2.6.11: ventana de confirmación (Volver / botón). */
+  function preguntar(texto, boton, si) {
+    var m = document.createElement('div'); m.className = 'fg-modal';
+    m.innerHTML = '<div class="fg-modal-caja"><p>' + esc(texto) + '</p><button type="button" class="b-pri" data-r="1">' + esc(boton) + '</button>' +
+      '<button type="button" class="b-sec-modal" data-r="0">Volver</button></div>';
+    document.body.appendChild(m);
+    m.onclick = function (e) { var b = e.target.closest('[data-r]'); if (!b && e.target !== m) return; m.remove(); if (b && b.dataset.r === '1') si(); };
   }
 
   // ---------------- Enviar ----------------
