@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.6.11';
-  var VERSION_FECHA = '12/12/2026';
+  var VERSION = '2.7.0';
+  var VERSION_FECHA = '12/12/2026';  // 2.7.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false };
   var $ = function (s, el) { return (el || document).querySelector(s); };
@@ -160,6 +160,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function activas() { return reservas().filter(function (r) { return r.estado !== 'Cancelada'; }); }
   function ordenar(a) { return a.slice().sort(function (x, y) { return (x.entrada + x.horaEntrada).localeCompare(y.entrada + y.horaEntrada); }); }
   function tipo(r) { return r.tipo || 'Alojamiento'; }
+  // 2.7.0: Día / sala nuevo (con «Comidas» Sí/No: sin condiciones ni fianza) y hora por confirmar
+  function diaNuevo(r) { return tipo(r) === 'Día / sala' && (r.comidas === 'Sí' || r.comidas === 'No'); }
+  function sinFormulario(r) { return tipo(r) === 'Día / sala' && r.comidas === 'No'; }
+  function hE(r) { return r.horaConfirmada === 'No' ? 'hora por confirmar' : (r.horaEntrada || ''); }
+  function hS(r) { return r.horaConfirmada === 'No' ? 'hora por confirmar' : (r.horaSalida || ''); }
   /** 2.6.9: precio cerrado por persona y noche de la reserva (solo alojamiento). null = precios de Administración. */
   function precioCerrado(r) {
     if (!r || tipo(r) !== 'Alojamiento') return null;
@@ -394,10 +399,10 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         if (s.c >= MAXC) { for (var k = s.a; k <= s.b; k++) ocultos[k]++; return ''; }
         var r = s.r;
         var corta = s.b - s.a < 1;
-        var txt = (s.empieza && !corta && tipo(r) !== 'Bloqueo' ? '<b>' + esc(r.horaEntrada) + '</b> ' : '') + esc(r.grupo) +
-                  (s.acaba && !corta && tipo(r) !== 'Bloqueo' && r.entrada !== r.salida ? ' <b>→' + esc(r.horaSalida) + '</b>' : '');
+        var txt = (s.empieza && !corta && tipo(r) !== 'Bloqueo' ? (r.horaConfirmada === 'No' ? '' : '<b>' + esc(r.horaEntrada) + '</b> ') : '') + esc(r.grupo) +
+                  (s.acaba && !corta && tipo(r) !== 'Bloqueo' && r.entrada !== r.salida && r.horaConfirmada !== 'No' ? ' <b>→' + esc(r.horaSalida) + '</b>' : '');
         return '<button class="franja ' + clases(r) + (s.empieza ? ' ini' : '') + (s.acaba ? ' fin' : '') + '" data-id="' + esc(r.id) + '" ' +
-          'style="grid-column:' + (s.a + 1) + '/' + (s.b + 2) + ';grid-row:' + (s.c + 2) + '" title="' + esc(r.grupo + ' · ' + legible(r.entrada) + ' ' + r.horaEntrada + ' → ' + legible(r.salida) + ' ' + r.horaSalida) + '">' +
+          'style="grid-column:' + (s.a + 1) + '/' + (s.b + 2) + ';grid-row:' + (s.c + 2) + '" title="' + esc(r.grupo + ' · ' + legible(r.entrada) + ' ' + hE(r) + ' → ' + legible(r.salida) + ' ' + hS(r)) + '">' +
           '<span class="punto"></span><span class="t">' + txt + '</span></button>';
       }).join('');
       var mas = ocultos.map(function (n, i) { return n ? '<span class="mas" style="grid-column:' + (i + 1) + ';grid-row:' + (MAXC + 2) + '">+' + n + '</span>' : ''; }).join('');
@@ -437,7 +442,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     modal('<p style="margin-bottom:10px"><b>' + esc(tf) + '</b></p>' +
       (lista.length ? lista.map(function (r) {
         return '<button class="linea-dia ' + clases(r) + '" data-id="' + esc(r.id) + '"><span class="punto"></span><span><b>' + esc(r.grupo) + '</b><br>' +
-          '<small>' + esc(r.horaEntrada) + ' ' + legible(r.entrada) + ' → ' + esc(r.horaSalida) + ' ' + legible(r.salida) + '</small> ' + etiquetas(r) + '</span></button>';
+          '<small>' + (r.horaConfirmada === 'No' ? '' : esc(r.horaEntrada) + ' ') + legible(r.entrada) + ' → ' + (r.horaConfirmada === 'No' ? '' : esc(r.horaSalida) + ' ') + legible(r.salida) + (r.horaConfirmada === 'No' ? ' · hora por confirmar' : '') + '</small> ' + etiquetas(r) + '</span></button>';
       }).join('') : '<p class="sub">Día libre.</p>') +
       '<div class="fila-btns" style="margin-top:12px"><button class="btn borde" data-r="0">Cerrar</button>' +
       (f >= hoyTxt() ? '<button class="btn" data-r="nueva">Nueva reserva este día</button>' : '') + '</div>',
@@ -567,8 +572,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
           '<div class="rp-ficha-cab"><div class="rp-ficha-tit">' + esc(rangoDias(r)) + ' · ' + esc((r.grupo || '').toUpperCase()) + '</div>' +
           '<div class="rp-ficha-est"><b>' + estTxt + '</b> · ' + fzTxt + '</div></div>' +
           '<div class="rp-grid">' +
-            '<div><small>Entrada</small>' + esc(diaCorto(r.entrada) + (r.horaEntrada ? ' · ' + r.horaEntrada : '')) + '</div>' +
-            '<div><small>Salida</small>' + esc(diaCorto(r.salida) + (r.horaSalida ? ' · ' + r.horaSalida : '')) + '</div>' +
+            '<div><small>Entrada</small>' + esc(diaCorto(r.entrada) + (hE(r) ? ' · ' + hE(r) : '')) + '</div>' +
+            '<div><small>Salida</small>' + esc(diaCorto(r.salida) + (hS(r) ? ' · ' + hS(r) : '')) + '</div>' +
             '<div><small>Tipo y noches</small>' + (aloj ? ('Alojamiento · ' + noches(r) + (noches(r) === 1 ? ' noche' : ' noches')) : 'Día / sala') + '</div>' +
             '<div><small>Personas</small>' + persHtml + '</div>' +
             '<div><small>Habitaciones</small>' + habsHtml + '</div>' +
@@ -794,7 +799,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var cTxt = fi && fi.estado === 'Firmado' ? 'Aceptado por ' + fi.nombre : papel.enviado ? 'Firmado en papel' : esperaFirma ? 'Enviado, esperando al grupo' : 'Sin enviar';
     var cCq = fi && fi.estado === 'Firmado' ? fechaCorta(fi.firmadoEl) + ' · ' + fi.nombre : papel.enviado ? cuandoQuien(papel.b) : esperaFirma ? cuandoQuien(cEnv) : '';
     var verPre = { txt: 'Ver presupuesto', fn: function () { ir('hoja/' + idq + '?modo=presupuesto&' + suf('condiciones')); } };
-    P.push({ t: 'Condiciones', ap: 'condiciones', e: firmado ? 'ok' : esperaFirma ? 'ahora' : 'pend',
+    if (!diaNuevo(r) || firmado || esperaFirma) P.push({ t: 'Condiciones', ap: 'condiciones', e: firmado ? 'ok' : esperaFirma ? 'ahora' : 'pend',  // 2.7.0: Día / sala nuevo, sin condiciones
       txt: cTxt, cq: cCq,
       acc: firmado ? { txt: 'Ver condiciones', fn: function () { ir('contrato/' + idq + '?' + suf('condiciones')); } }
         : { txt: esperaFirma ? 'Reenviar' : 'Enviar para aceptar', fn: function () { enviarContrato(r); } },
@@ -829,8 +834,9 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var f = r.formulario, fuera = hoy > r.entrada;
     var env = ultimaNota(r, ['Formulario: enlace enviado', 'Formulario: enlace compartido', 'Formulario: enlace copiado', 'Formulario: enlace creado']);
     var rec = ultimaNota(r, ['Formulario recibido']), apl = ultimaNota(r, ['Formulario aplicado']);
-    var tocaForm = (sinFz ? firmado : fz.pagada) && hoy >= fechaAvisoForm(r.entrada);  // 2.6.10: a «formulario.dias_antes» días
-    if (!f) P.push(fuera ? { t: 'Formulario', ap: 'formulario', e: 'pend', txt: 'No se envió', cq: '' }
+    var tocaForm = (diaNuevo(r) ? r.estado === 'Confirmada' : (sinFz ? firmado : fz.pagada)) && hoy >= fechaAvisoForm(r.entrada);  // 2.6.10: a «formulario.dias_antes» días
+    if (sinFormulario(r)) { /* 2.7.0: Día / sala sin comidas, sin formulario */ }
+    else if (!f) P.push(fuera ? { t: 'Formulario', ap: 'formulario', e: 'pend', txt: 'No se envió', cq: '' }
       : { t: 'Formulario', ap: 'formulario', e: 'pend', txt: 'Sin enviar', cq: '', acc: { txt: 'Enviar', fn: function () { enviarEnlaceForm(r); } }, sig: tocaForm ? 'Enviar el formulario al grupo' : '' });
     else if (f.estado === 'Recibido') P.push({ t: 'Formulario', ap: 'formulario', e: 'aviso', txt: 'Recibido · falta revisar y aplicar', cq: cuandoQuien(rec) || fechaCorta(f.enviadoEl) + ' · Grupo',
       acc: { txt: 'Revisar', fn: function () { ir('formulario/' + idq + '?' + suf('formulario')); } }, sig: 'Revisar y aplicar el formulario' });
@@ -1158,8 +1164,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     vista.innerHTML =
       '<div class="tarjeta ficha-res ' + clases(r) + '">' +
         '<div class="ficha-cab"><h2>' + esc(r.grupo) + '</h2>' + estHtml + '</div>' +
-        '<div class="dato"><span>Entrada:</span><span>' + esc(fechaCompleta(r.entrada, r.horaEntrada)) + '</span></div>' +
-        '<div class="dato"><span>Salida:</span><span>' + esc(fechaCompleta(r.salida, r.horaSalida)) + '</span></div>' +
+        '<div class="dato"><span>Entrada:</span><span>' + esc(fechaCompleta(r.entrada, hE(r))) + '</span></div>' +
+        '<div class="dato"><span>Salida:</span><span>' + esc(fechaCompleta(r.salida, hS(r))) + '</span></div>' +
         (aloj ? '<div class="dato"><span>Noches</span><span>' + nNoches + (nNoches === 1 ? ' noche' : ' noches') + '</span></div>' : '') +
         (!bloq ? (
           '<div class="dato"><span>Responsable</span><span>' + respHtml + '</span></div>' +
@@ -1256,7 +1262,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var tPaso = pasos[i].e === 'aviso' ? '<span class="ficha-ambar">' + esc(pasos[i].txt) + '</span>' : esc(pasos[i].txt);
       return '<p class="sub" style="margin:14px 0 0"><b>' + nombre + ':</b> ' + tPaso + (pasos[i].cq ? ' · <small>' + esc(pasos[i].cq) + '</small>' : '') + '</p>' + botonesPaso(pasos[i], i);
     }
-    var fTarjeta = (!bloq && !canc) ? tarjetaFormulario(r).replace(/^<div class="tarjeta"><h2>Formulario del grupo<\/h2>/, '').replace(/<\/div>$/, '') : '';
+    var fTarjeta = (!bloq && !canc && !sinFormulario(r)) ? tarjetaFormulario(r).replace(/^<div class="tarjeta"><h2>Formulario del grupo<\/h2>/, '').replace(/<\/div>$/, '') : '';
     var condResumen = iCond >= 0 ? pasos[iCond].txt + (iSen >= 0 ? ' · Fianza ' + pasos[iSen].txt.toLowerCase() : (r.pagaFianza === 'No' ? ' · Sin fianza' : '')) : '';
     var condCuerpo = iCond >= 0 ? (
       '<p class="sub" style="margin:0"><b>Firma:</b> ' + esc(pasos[iCond].txt) + (pasos[iCond].cq ? ' · <small>' + esc(pasos[iCond].cq) + '</small>' : '') + '</p>' +
@@ -1359,7 +1365,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var claveBorrador = 'borrador:' + (id || 'nueva');
     var borrador = lsGet(claveBorrador);
     var fBase = r ? JSON.parse(JSON.stringify(r)) : {
-      tipo: 'Alojamiento', grupo: '', responsable: '', telefono: '', email: '', entrada: q.fecha || '', horaEntrada: aj.horaEntrada || '12:00',
+      tipo: 'Alojamiento', grupo: '', responsable: '', telefono: '', email: '', entrada: q.fecha || '', horaEntrada: aj.horaEntrada || '18:00',
       salida: q.salida || (q.fecha ? sumaDias(q.fecha, 2) : ''), horaSalida: aj.horaSalida || '16:00', estado: 'Provisional', observaciones: '', personas: '', asignaciones: []
     };
     var f = JSON.parse(JSON.stringify(fBase));
@@ -1373,13 +1379,18 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     if (porConfirmar) estado = 'Confirmada';
     var tipoSel = TIPOS.indexOf(f.tipo) >= 0 ? f.tipo : 'Alojamiento';
     var pagaFianza = f.pagaFianza === 'No' ? 'No' : 'Sí';  // 2.5.0: fianza opcional
+    // 2.7.0: «¿Necesitan comidas?» en Día / sala nuevo y hora por confirmar
+    var comidas = f.comidas === 'Sí' || f.comidas === 'No' ? f.comidas : 'Sí';
+    var defE = aj.horaEntrada || '18:00', defS = aj.horaSalida || '16:00';
+    function nuevoDia() { return tipoSel === 'Día / sala' && !(r && tipo(r) === 'Día / sala' && !r.comidas); }
+    function verHoras() { return !!r || tipoSel === 'Bloqueo' || (nuevoDia() && comidas === 'No'); }
 
     function huellaForm(d, asigMap) {
       var t = TIPOS.indexOf(d.tipo) >= 0 ? d.tipo : 'Alojamiento';
       var est = t === 'Bloqueo' ? 'Confirmada' : (d.estado === 'Confirmada' ? 'Confirmada' : 'Provisional');
       var as = t !== 'Alojamiento' ? [] : Object.keys(asigMap).filter(function (k) { return asigMap[k] > 0; }).sort(function (a, b) { return +a - +b; }).map(function (k) { return +k + ':' + asigMap[k]; });
       return JSON.stringify([t, String(d.grupo || '').trim(), String(d.responsable || '').trim(), formatoTel(d.telefono), String(d.email || '').trim(),
-        d.entrada || '', d.horaEntrada || '12:00', d.salida || '', d.horaSalida || '16:00', est, String(d.observaciones || '').trim(), String(d.personas || ''), as.join(','), d.pagaFianza === 'No' ? 'No' : 'Sí']);
+        d.entrada || '', d.horaEntrada || '12:00', d.salida || '', d.horaSalida || '16:00', est, String(d.observaciones || '').trim(), String(d.personas || ''), as.join(','), d.pagaFianza === 'No' ? 'No' : 'Sí', d.comidas || '']);
     }
     var asigBase = {}; (fBase.asignaciones || []).forEach(function (a) { asigBase[a.habitacion] = a.personas; });
     var huellaBase = huellaForm(fBase, asigBase);
@@ -1399,12 +1410,14 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '</div></div>' +
       '<div class="tarjeta"><h2>Fechas</h2>' +
       '<div class="dos"><label class="campo"><span id="fLblEnt">Entrada *</span><input class="entrada" id="fEnt" type="date" value="' + esc(f.entrada) + '"></label>' +
-      '<label class="campo"><span>Hora</span><input class="entrada" id="fHEnt" type="time" value="' + esc(f.horaEntrada) + '"></label></div>' +
+      '<label class="campo" id="fHEntL"><span>Hora</span><input class="entrada" id="fHEnt" type="time" value="' + esc(f.horaEntrada) + '"></label></div>' +
       '<div class="dos"><label class="campo"><span id="fLblSal">Salida *</span><input class="entrada" id="fSal" type="date" value="' + esc(f.salida) + '"></label>' +
-      '<label class="campo"><span>Hora</span><input class="entrada" id="fHSal" type="time" value="' + esc(f.horaSalida) + '"></label></div>' +
+      '<label class="campo" id="fHSalL"><span>Hora</span><input class="entrada" id="fHSal" type="time" value="' + esc(f.horaSalida) + '"></label></div>' +
+      '<p class="sub" id="fHoraNota" style="margin:2px 0 6px" hidden></p>' +
       '<p class="error-txt" id="fFechasErr"></p><div class="aviso-suave" id="fSolapes" hidden></div>' +
       '<div id="fEstadoBloque"><label class="campo"><span>Estado</span></label><div class="segmento estado" id="fEstado"><button type="button" data-e="Provisional" class="b-prov">Provisional</button><button type="button" data-e="Confirmada" class="b-conf">Confirmada</button></div></div>' +
       '<div id="fFianzaBloque" style="margin-top:12px"><label class="campo"><span>¿Paga fianza?</span></label><div class="segmento" id="fFianza"><button type="button" data-f="Sí">Sí, paga fianza</button><button type="button" data-f="No">No paga</button></div><p class="sub" id="fFianzaAyuda" style="margin:6px 0 0"></p></div>' +
+      '<div id="fComidasBloque" style="margin-top:12px"><label class="campo"><span>¿Necesitan comidas?</span></label><div class="segmento" id="fComidas"><button type="button" data-c="No">No</button><button type="button" data-c="Sí">Sí</button></div><p class="sub" id="fComidasAyuda" style="margin:6px 0 0"></p></div>' +
       '<label class="campo" id="fPersBloque" style="margin-top:12px"><span>Personas (total del grupo)</span><input class="entrada" id="fPers" type="number" inputmode="numeric" min="0" value="' + esc(f.personas || '') + '" placeholder="Si se deja vacío, se cuentan las de las habitaciones"></label>' +
       '<label class="campo" style="margin-top:12px"><span>Observaciones</span><textarea class="entrada" id="fObs" maxlength="500" placeholder="Notas, peticiones… (más adelante: alergias y dietas)">' + esc(f.observaciones) + '</textarea></label>' +
       '</div>' +
@@ -1418,10 +1431,19 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       return {
         id: r ? r.id : undefined, tipo: tipoSel, grupo: $('#fGrupo').value.trim(), responsable: $('#fResp').value.trim(),
         telefono: formatoTel($('#fTel').value), email: $('#fEmail').value.trim(), entrada: $('#fEnt').value,
-        horaEntrada: $('#fHEnt').value || '12:00', salida: $('#fSal').value, horaSalida: $('#fHSal').value || '16:00',
+        horaEntrada: verHoras() ? ($('#fHEnt').value || defE) : defE, salida: $('#fSal').value, horaSalida: verHoras() ? ($('#fHSal').value || defS) : defS,
         estado: tipoSel === 'Bloqueo' ? 'Confirmada' : estado, observaciones: $('#fObs').value.trim(), personas: $('#fPers').value,
-        pagaFianza: tipoSel === 'Bloqueo' ? 'No' : pagaFianza
+        pagaFianza: tipoSel === 'Bloqueo' || nuevoDia() ? 'No' : pagaFianza,
+        comidas: nuevoDia() ? comidas : undefined,
+        horaConfirmada: horaConfLeer()
       };
+    }
+    /** 2.7.0: nueva sin horas → por confirmar; nueva con horas (Bloqueo, Día / sala sin comidas) → confirmada;
+        al editar, si el gestor cambia las horas → confirmada; si no, se queda como estaba. */
+    function horaConfLeer() {
+      if (!r) return verHoras() ? 'Sí' : 'No';
+      var he = $('#fHEnt').value, hs = $('#fHSal').value;
+      return (he && he !== r.horaEntrada) || (hs && hs !== r.horaSalida) ? 'Sí' : undefined;
     }
     S.hayCambios = function () { return huellaForm(leer(), asig) !== huellaBase; };
     function guardarBorrador() {
@@ -1502,7 +1524,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var bloq = tipoSel === 'Bloqueo';
       $('#fContacto').hidden = bloq; $('#fEstadoBloque').hidden = bloq;
       $('#fHabsBloque').hidden = true;  // 2.5.1: el reparto se hace en Gestionar (antes de la llegada); aquí solo las personas
-      $('#fPersBloque').hidden = bloq; $('#fFianzaBloque').hidden = bloq;
+      $('#fPersBloque').hidden = bloq; $('#fFianzaBloque').hidden = bloq || nuevoDia();
+      $('#fComidasBloque').hidden = !nuevoDia(); pintaHoras();
       $('#fTitGrupo').textContent = bloq ? 'Motivo' : 'Grupo';
       $('#fLblGrupo').textContent = bloq ? 'Motivo del bloqueo (p. ej., DESCANSO)' : 'Nombre del grupo / retiro *';
       $('#fLblEnt').textContent = bloq ? 'Desde *' : 'Entrada *'; $('#fLblSal').textContent = bloq ? 'Hasta *' : 'Salida *';
@@ -1521,6 +1544,21 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         : 'Fianza' + (imp ? ' de ' + euros(imp) : '') + ': confirma la reserva al pagarla; se descuenta en la liquidación o se devuelve.';
     }
     $('#fFianza').onclick = function (e) { var b = e.target.closest('button'); if (b) { pagaFianza = b.dataset.f; pintaFianza(); guardarBorrador(); } };
+    // 2.7.0: comidas (Día / sala) y horas visibles o «por confirmar»
+    function pintaComidas() {
+      $$('#fComidas button').forEach(function (b) { b.classList.toggle('activo', b.dataset.c === comidas); });
+      $('#fComidasAyuda').textContent = comidas === 'Sí' ? 'Sin condiciones ni fianza. El grupo rellenará el formulario (horas, personas, comidas y alergias). La reserva la confirmas tú.'
+        : 'Sin condiciones, fianza ni formulario. Indica aquí la hora de llegada y de salida. La reserva la confirmas tú.';
+      pintaHoras();
+    }
+    function pintaHoras() {
+      var ver = verHoras();
+      $('#fHEntL').hidden = !ver; $('#fHSalL').hidden = !ver;
+      var nota = !ver ? 'Hora por confirmar: el grupo la confirma o la cambia en su formulario (por defecto, entrada ' + defE + ' y salida ' + defS + ').'
+        : (r && r.horaConfirmada === 'No' ? 'Hora por confirmar (la indicará el grupo en su formulario). Si la cambias aquí, queda confirmada.' : '');
+      $('#fHoraNota').textContent = nota; $('#fHoraNota').hidden = !nota;
+    }
+    $('#fComidas').onclick = function (e) { var b = e.target.closest('button'); if (b) { comidas = b.dataset.c; pintaComidas(); revisarFechas(); guardarBorrador(); } };
     $('#fPers').oninput = pintaTotal;
 
     // Contacto: formato y avisos (sin bloquear)
@@ -1593,7 +1631,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     };
     ['#fSal', '#fHEnt', '#fHSal'].forEach(function (s) { $(s).onchange = function () { revisarFechas(); guardarBorrador(); }; });
 
-    pintaTipo(); pintaEstado(); pintaFianza(); pintaHabs(); revisarContacto();
+    pintaTipo(); pintaEstado(); pintaFianza(); pintaComidas(); pintaHabs(); revisarContacto();
     if (f.entrada) revisarFechas();
 
     $('#fGuardar').onclick = function () {
@@ -1784,7 +1822,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   /** 2.5.2: si la reserva tiene personas y aún no tiene servicios, se calculan y se guardan (primer presupuesto). */
   function asegurarServicios(r) {
     var p = Number(r.personas) || 0;
-    if (!r || (r.servicios || []).length || !p || tipo(r) === 'Bloqueo' || (r.formulario && r.formulario.estado === 'Aplicado')) return Promise.resolve(r);
+    if (!r || (r.servicios || []).length || !p || tipo(r) === 'Bloqueo' || sinFormulario(r) || (r.formulario && r.formulario.estado === 'Aplicado')) return Promise.resolve(r);
     var lista = serviciosCalculados(r, p, 0, 0);
     if (!lista.length) return Promise.resolve(r);
     return usarDB(function () { return DB.guardarServicios(r.id, lista, {}); }).then(function () { return reserva(r.id) || r; });
@@ -1794,7 +1832,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       con todo el grupo, las que quedan fuera se borran, y si cambian las personas se suman o restan a los adultos
       en las comidas que tenían a todo el grupo. */
   function reajustarServicios(antes, r) {
-    if (!antes || !r || tipo(r) === 'Bloqueo') return Promise.resolve(r);
+    if (!antes || !r || tipo(r) === 'Bloqueo' || sinFormulario(r)) return Promise.resolve(r);
     var sv = r.servicios || [];
     if (!sv.length) return asegurarServicios(r);
     var COM = ['Desayuno', 'Comida', 'Cena', 'Noche'];
@@ -1959,8 +1997,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<div class="hd-datos">' +
       '<div><small>Grupo</small><b>' + esc(r.grupo) + '</b></div>' +
       '<div><small>Responsable</small>' + (esc([r.responsable, r.telefono].filter(Boolean).join(' · ')) || '—') + '</div>' +
-      '<div><small>Entrada</small>' + esc(fechaLargaDia(r.entrada) + (r.horaEntrada ? ', ' + r.horaEntrada : '')) + '</div>' +
-      '<div><small>Salida</small>' + esc(fechaLargaDia(r.salida) + (r.horaSalida ? ', ' + r.horaSalida : '')) + '</div>' +
+      '<div><small>Entrada</small>' + esc(fechaLargaDia(r.entrada) + (hE(r) ? ', ' + hE(r) : '')) + '</div>' +
+      '<div><small>Salida</small>' + esc(fechaLargaDia(r.salida) + (hS(r) ? ', ' + hS(r) : '')) + '</div>' +
       '<div><small>Personas</small>' + esc(persHojaTxt) + '</div>' +
       '<div><small>Entidad, CIF y domicilio</small>' + entTxt + '</div></div>' +
       (r.servicios && r.servicios.length ? '' : '<p class="hd-aviso">Todavía no hay servicios apuntados para esta reserva.</p>') +
@@ -2142,8 +2180,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var adMax = 0, niMax = 0, beMax = 0; (r.servicios || []).forEach(function (x) { if (SALAS.indexOf(x.servicio) < 0) { adMax = Math.max(adMax, x.adultos); niMax = Math.max(niMax, x.ninos); beMax = Math.max(beMax, x.bebes || 0); } });
       [['Grupo', r.grupo],
        ['Responsable', [r.responsable, r.telefono, r.email].filter(Boolean).join(' · ') || '—'],
-       ['Entrada', diaSemana(r.entrada) + ', ' + r.horaEntrada],
-       ['Salida', diaSemana(r.salida) + ', ' + r.horaSalida],
+       ['Entrada', diaSemana(r.entrada) + ', ' + hE(r)],
+       ['Salida', diaSemana(r.salida) + ', ' + hS(r)],
        ['Personas', adMax + ' adultos' + (niMax ? ' · ' + niMax + ' niños (' + (gratis + 1) + ' a ' + (adulto - 1) + ' años)' : '') + (beMax ? ' · ' + beMax + ' de 0 a ' + gratis + ' años' : '')],
        ['Entidad y CIF', [g.entidad, g.cif].filter(Boolean).join(' · ') || '—'],
        ['Dirección', g.direccion || '—']
@@ -2434,6 +2472,9 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }
     vista.innerHTML = botonVolver() +
       '<div class="tarjeta"><h2>' + esc(r.grupo) + '</h2><p class="sub" style="margin:-6px 0 0">Recibido el ' + marcaCorta(f.enviadoEl) + ' · estado: <b>' + esc(f.estado) + '</b></p>%%RESUMEN%%</div>' +
+      (d.horas ? '<div class="tarjeta"><h2>Llegada y salida</h2>' +  // 2.7.0
+        fila('Llegada (' + legible(r.entrada) + ')', d.horas.entrada, r.horaEntrada + (r.horaConfirmada === 'No' ? ' (por confirmar)' : ''), 'hora de llegada') +
+        fila('Salida (' + legible(r.salida) + ')', d.horas.salida, r.horaSalida + (r.horaConfirmada === 'No' ? ' (por confirmar)' : ''), 'hora de salida') + '</div>' : '') +
       '<div class="tarjeta"><h2>Personas</h2>' +
       fila('Adultos (desde ' + adulto + ')', p.adultos) + (p.ninos ? fila('Niños de ' + (+gratis + 1) + ' a ' + (adulto - 1), p.ninos) : '') + (p.bebes ? fila('Niños de 0 a ' + gratis, p.bebes) : '') +  // 2.6.11
       fila('Total en la reserva', pers, r.personas, 'personas') + '</div>' +
@@ -2477,7 +2518,13 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     $('#frAplicar').onclick = function () {
       if (S.sinConexion) return toast('Sin conexión.', true);
       var tieneElec = tipo(r) === 'Alojamiento' && elecForm.length > 0;
-      confirmar('Se pasarán a la reserva el teléfono, el correo, el número de personas, los datos para documentos, los servicios por día, las salas y las alergias. Después podrás corregir lo que quieras.' +
+      // 2.7.0: con las horas del grupo, ¿coincide con otra reserva?
+      var solH = d.horas ? activas().filter(function (x) {
+        return x.id !== r.id && momento(r.entrada, d.horas.entrada) < momento(x.salida, x.horaSalida) && momento(r.salida, d.horas.salida) > momento(x.entrada, x.horaEntrada);
+      }) : [];
+      var avisoSol = solH.length ? '<b>Atención:</b> con las horas del grupo (' + esc(d.horas.entrada) + ' → ' + esc(d.horas.salida) + ') coincide con ' +
+        solH.map(function (x) { return '«' + esc(x.grupo) + '» (' + legible(x.entrada) + ' ' + esc(x.horaEntrada) + ' → ' + legible(x.salida) + ' ' + esc(x.horaSalida) + ')'; }).join(', ') + '. Revísalo antes de aplicar.<br><br>' : '';
+      confirmar(avisoSol + 'Se pasarán a la reserva ' + (d.horas ? 'las horas de llegada y salida, ' : '') + 'el teléfono, el correo, el número de personas, los datos para documentos, los servicios por día, las salas y las alergias. Después podrás corregir lo que quieras.' +
         (tieneElec ? ' Las habitaciones que eligió el grupo se guardarán como reparto (sustituyen al que hubiera).' : ''), 'Aplicar').then(function (ok) {
         if (!ok) return;
         cargando(true);
@@ -2847,8 +2894,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<div class="hd-datos">' +
       '<div><small>GRUPO</small><b>' + esc(r.grupo) + '</b></div>' +
       '<div><small>RESPONSABLE</small>' + esc(r.responsable || '—') + (r.telefono ? ' · ' + esc(r.telefono) : '') + '</div>' +
-      '<div><small>ENTRADA</small>' + esc(diaSemana(r.entrada)) + ', ' + esc(r.horaEntrada) + '</div>' +
-      '<div><small>SALIDA</small>' + esc(diaSemana(r.salida)) + ', ' + esc(r.horaSalida) + '</div>' +
+      '<div><small>ENTRADA</small>' + esc(diaSemana(r.entrada)) + ', ' + esc(hE(r)) + '</div>' +
+      '<div><small>SALIDA</small>' + esc(diaSemana(r.salida)) + ', ' + esc(hS(r)) + '</div>' +
       '<div><small>PERNOCTAN</small>' + T.p + ' personas en ' + d.items.length + ' habitaciones · ' + n + ' noches</div>' +
       (bebes ? '<div><small>NIÑOS DE 0 A ' + (cfg('edad.gratis_hasta') || 4) + '</small>' + bebes + ' (no ocupan cama; consultar si necesitan algo)</div>' : '') + '</div>' +  // 2.6.11
       '<h4>Plano</h4>' + plano(r.asignaciones, r) +
@@ -2912,7 +2959,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<div class="hd-cab hf-cab"><div>' +
         '<div class="hd-casa">' + esc(cfg('casa.nombre') || 'Casa de Espiritualidad María Madre') + '</div>' +
         '<div class="hf-grupo">' + esc(r.grupo) + '</div>' +
-        '<div class="hf-fechas">' + esc(diaSemana(r.entrada)) + ' ' + esc(r.horaEntrada) + ' → ' + esc(diaSemana(r.salida)) + ' ' + esc(r.horaSalida) +
+        '<div class="hf-fechas">' + esc(diaSemana(r.entrada)) + ' ' + esc(hE(r)) + ' → ' + esc(diaSemana(r.salida)) + ' ' + esc(hS(r)) +
         (aloj ? ' · ' + noches(r) + ' noche' + (noches(r) === 1 ? '' : 's') : '') + ' · <b>' + esc(tipoLeg) + '</b></div>' +
       '</div>' +
       '<div class="hd-tit">' +

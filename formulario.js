@@ -50,7 +50,7 @@
   function aloj() { return INFO.reserva.tipo === 'Alojamiento'; }
   /** Servicios que caen dentro del horario de la estancia: { 'fecha|servicio': true } */
   function serviciosPosibles() {
-    var r = INFO.reserva, ds = dias(), out = {}, he = r.horaEntrada || '12:00', hs = r.horaSalida || '16:00';
+    var r = INFO.reserva, ds = dias(), out = {}, he = (F && F.horas && F.horas.entrada) || r.horaEntrada || '18:00', hs = (F && F.horas && F.horas.salida) || r.horaSalida || '16:00';  // 2.7.0
     ds.forEach(function (t, i) {
       comidas().forEach(function (c) { if ((t > r.entrada || c[1] >= he) && (t < r.salida || c[1] <= hs)) out[t + '|' + c[0]] = true; });
       if (aloj() && i < ds.length - 1) out[t + '|Noche'] = true;
@@ -59,7 +59,7 @@
   }
   function preparar() {
     var r = INFO.reserva, e = INFO.enviado, g = r.grupoDatos || {};
-    if (e) { F = JSON.parse(JSON.stringify(e)); F.servMap = {}; (e.servicios || []).forEach(function (x) { F.servMap[x.fecha + '|' + x.servicio] = x.total; }); F.salaSet = {}; (e.salas || []).forEach(function (x) { F.salaSet[x.fecha + '|' + x.sala] = true; }); F.hayAlergias = (e.alergias || []).length > 0; F.alergias = F.alergias || [];
+    if (e) { F = JSON.parse(JSON.stringify(e)); prepararHoras(e); F.servMap = {}; (e.servicios || []).forEach(function (x) { F.servMap[x.fecha + '|' + x.servicio] = x.total; }); F.salaSet = {}; (e.salas || []).forEach(function (x) { F.salaSet[x.fecha + '|' + x.sala] = true; }); F.hayAlergias = (e.alergias || []).length > 0; F.alergias = F.alergias || [];
       F.contacto = Object.assign({ responsable: r.responsable || '', telefono: r.telefono || '', email: r.email || '' }, F.contacto || {});
       F.habitaciones = { observaciones: (F.habitaciones && F.habitaciones.observaciones) || '', eleccion: [] };
       F.consentimientos = F.consentimientos || { datos: false, imagenes: false, autorizacion: false };
@@ -76,10 +76,33 @@
       hayAlergias: null, alergias: [],
       consentimientos: { datos: false, imagenes: false, autorizacion: false }
     };
+    prepararHoras(null);
     iniciarEleccion(null);
     (r.servicios || []).forEach(function (x) { if (INFO.salas.indexOf(x.servicio) >= 0) F.salaSet[x.fecha + '|' + x.servicio] = true; });
     if (!usarGuardado()) rellenarServicios();
   }
+  /** 2.7.0: hora de llegada y de salida. Salen las de la reserva (o las que ya envió el grupo); hay que confirmarlas o cambiarlas. */
+  function prepararHoras(e) {
+    var r = INFO.reserva, h = e && e.horas;
+    F.horas = { entrada: (h && h.entrada) || r.horaEntrada || '18:00', salida: (h && h.salida) || r.horaSalida || '16:00' };
+    F.horasOk = !!(h && h.entrada && h.salida);
+  }
+  function horaOk(v) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')); }
+  function horasValidas() {
+    var r = INFO.reserva, h = F.horas;
+    return horaOk(h.entrada) && horaOk(h.salida) && (r.salida + 'T' + h.salida) > (r.entrada + 'T' + h.entrada);
+  }
+  var avisoHorasVisto = false;
+  function avisoHoras(extra) {
+    var m = document.createElement('div'); m.className = 'fg-modal';
+    m.innerHTML = '<div class="fg-modal-caja"><p><b>Hora de llegada y de salida</b></p><p>Es <b>totalmente necesario</b> indicar la hora de llegada y la de salida, porque <b>determinan las comidas</b> que se preparan.</p>' +
+      (extra ? '<p>' + esc(extra) + '</p>' : '<p>Revísenlas y confírmenlas, o cámbienlas si no son así.</p>') + '<button type="button" class="b-pri">Entendido</button></div>';
+    document.body.appendChild(m);
+    m.querySelector('button').onclick = function () { m.remove(); var x = $('#hLleg'); if (x && extra) x.focus(); };
+  }
+  /** 2.7.0: pasos que se ven (sin alojamiento no hay paso de habitaciones). */
+  function pasosVisibles() { return aloj() ? [1, 2, 3, 4] : [1, 2, 4]; }
+
   function tienePlano() { return !!(aloj() && INFO && INFO.plano && Array.isArray(INFO.plano.habitaciones) && INFO.plano.habitaciones.length); }
   function habPlano(n) {
     if (!tienePlano()) return null;
@@ -154,16 +177,25 @@
   }
 
   function pintar() {
-    $('#fgPaso').textContent = 'Paso ' + paso + ' de 4';
+    var pv = pasosVisibles(), iv = pv.indexOf(paso);  // 2.7.0
+    $('#fgPaso').textContent = 'Paso ' + (iv + 1) + ' de ' + pv.length;
     $('#fgBarra').hidden = false;
-    $$('#fgBarra span').forEach(function (s, i) { s.classList.toggle('on', i < paso); });
+    $$('#fgBarra span').forEach(function (s, i) { s.hidden = i >= pv.length; s.classList.toggle('on', i <= iv); });
     vista.innerHTML = [null, paso1, paso2, paso3, paso4][paso]();
     pie.hidden = false;
     pie.innerHTML = (paso > 1 ? '<button type="button" class="b-sec" id="bAtras">Atrás</button>' : '') +
       '<button type="button" class="b-pri" id="bSig">' + (paso < 4 ? 'Siguiente' : 'Enviar a la Casa') + '</button>';
-    if ($('#bAtras')) $('#bAtras').onclick = function () { leer(); paso--; pintar(); window.scrollTo(0, 0); };
-    $('#bSig').onclick = function () { leer(); if (paso < 4) { paso++; pintar(); window.scrollTo(0, 0); } else enviar(); };
+    if ($('#bAtras')) $('#bAtras').onclick = function () { leer(); paso = pv[Math.max(0, iv - 1)]; pintar(); window.scrollTo(0, 0); };
+    $('#bSig').onclick = function () {
+      leer();
+      if (paso === 2) {  // 2.7.0: horas obligatorias y confirmadas
+        if (!horasValidas()) return avisoHoras('La hora de salida debe ser posterior a la de llegada.');
+        if (!F.horasOk) return avisoHoras('Marquen «Confirmo la hora de llegada y la de salida» o cámbienlas.');
+      }
+      if (paso < 4) { paso = pv[iv + 1]; pintar(); window.scrollTo(0, 0); } else enviar();
+    };
     enlazar();
+    if (paso === 2 && !avisoHorasVisto) { avisoHorasVisto = true; avisoHoras(); }
   }
 
   function paso1() {
@@ -200,7 +232,13 @@
     var gratis = aj('edad.gratis_hasta') || '4', adulto = aj('edad.adulto_desde') || '9';
     // 2.6.11: niños y bebés solo si el grupo dice que hay menores (abierto si ya hay alguno)
     if (F.personas.ninos || F.personas.bebes) F.menores = true; else if (F.menores == null) F.menores = false;
+    var rr = INFO.reserva;
     return '<div><h2>Personas y servicios</h2><div class="hint">Solo número de personas. No necesitamos nombres ni edades.</div></div>' +
+      '<div class="card card-horas"><div class="card-tit pri">Llegada y salida *</div>' +  // 2.7.0
+      '<div class="hint" style="margin-bottom:6px">Imprescindible: según estas horas se preparan las comidas.</div>' +
+      '<div class="horas-fila"><label class="f" for="hLleg">Llegada · ' + corto(rr.entrada) + '</label><input id="hLleg" type="time" value="' + esc(F.horas.entrada) + '"></div>' +
+      '<div class="horas-fila"><label class="f" for="hSal">Salida · ' + corto(rr.salida) + '</label><input id="hSal" type="time" value="' + esc(F.horas.salida) + '"></div>' +
+      '<label class="conf-horas"><input type="checkbox" id="hConf"' + (F.horasOk ? ' checked' : '') + '> Confirmo la hora de llegada y la de salida</label></div>' +
       '<div class="card">' + stepper('adultos', F.personas.adultos, 'Adultos', 'Desde ' + adulto + ' años') +
       '<div style="font-size:14px;margin-top:12px">¿Hay menores de ' + adulto + ' años en el grupo?</div>' +
       '<div class="seg"><button type="button" data-men="no" class="' + (F.menores ? '' : 'on') + '">No</button><button type="button" data-men="si" class="' + (F.menores ? 'on' : '') + '">Sí</button></div>' +
@@ -329,6 +367,7 @@
     }
     return '<div><h2>Revisar y enviar</h2><div class="hint">Compruebe el resumen. Podrá corregirlo con este mismo enlace hasta el día de entrada.</div></div>' +
       '<div class="card resumen">' +
+      '<b>Llegada:</b> ' + legible(INFO.reserva.entrada) + ' · ' + esc(F.horas.entrada) + '<br><b>Salida:</b> ' + legible(INFO.reserva.salida) + ' · ' + esc(F.horas.salida) + '<br>' +  // 2.7.0
       '<b>Personas:</b> ' + p.adultos + ' adultos' + (p.ninos ? ' · ' + p.ninos + ' niños' : '') + (p.bebes ? ' · ' + p.bebes + ' de 0 a ' + (aj('edad.gratis_hasta') || 4) + ' años' : '') + '<br>' +
       '<b>Servicios:</b> ' + (serv.join(' · ') || '—') + '<br>' +
       '<b>Salas:</b> ' + (Object.keys(salas).map(function (k) { return k.toLowerCase() + ' (' + salas[k].join(', ') + ')'; }).join(', ') || '—') + '<br>' +
@@ -352,6 +391,7 @@
       F.grupo = { entidad: val('gEnt'), cif: val('gCif'), direccion: val('gDir'), representante: val('gRep'), dni: val('gDni'), cargo: val('gCar') };
     }
     if (paso === 2) {
+      if ($('#hLleg')) { F.horas.entrada = $('#hLleg').value; F.horas.salida = $('#hSal').value; }  // 2.7.0
       $$('[data-sv]').forEach(function (e) { F.servMap[e.dataset.sv] = num(e.value); });
       $$('[data-sala]').forEach(function (e) { F.salaSet[e.dataset.sala] = e.checked; });
       $$('[data-otras]').forEach(function (e) { F.alergias[+e.dataset.otras].otras = e.value.trim(); });
@@ -418,6 +458,20 @@
         }
       };
     });
+    // 2.7.0: al cambiar una hora queda confirmada y se rehace la tabla de comidas (las casillas nuevas, con todo el grupo)
+    ['hLleg', 'hSal'].forEach(function (idh) {
+      var el = $('#' + idh); if (!el) return;
+      el.onchange = function () {
+        leer();
+        var antes = serviciosPosibles();
+        F.horasOk = true;
+        if (!horasValidas()) { pintar(); return avisoHoras('La hora de salida debe ser posterior a la de llegada.'); }
+        var tot = totalPersonas(), ahora = serviciosPosibles();
+        Object.keys(ahora).forEach(function (k) { if (!antes[k] && !F.servMap[k]) F.servMap[k] = tot; });
+        pintar();
+      };
+    });
+    if ($('#hConf')) $('#hConf').onchange = function () { leer(); F.horasOk = this.checked; };
     $$('[data-men]').forEach(function (b) {  // 2.6.11
       b.onclick = function () {
         leer();
@@ -468,7 +522,7 @@
     if (aloj()) {
       F.habitaciones.eleccion = listaEleccion();
     }
-    var datos = { contacto: F.contacto, grupo: F.grupo, personas: F.personas, servicios: servicios, salas: salas,
+    var datos = { contacto: F.contacto, grupo: F.grupo, personas: F.personas, servicios: servicios, salas: salas, horas: F.horas,  // 2.7.0
       habitaciones: aloj() ? F.habitaciones : {}, alergias: F.hayAlergias ? F.alergias : [], consentimientos: cs };
     var b = $('#bSig'); b.disabled = true; b.textContent = 'Enviando…';
     DB.enviarFormulario(TOKEN, datos).then(function () {
