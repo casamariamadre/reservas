@@ -1735,7 +1735,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var campos = $$('#svMenores .sv-menor input').filter(function (i) { return String(i.value || '').trim() !== '' && String(i.value).trim() !== '0'; });
       if (!campos.length) { men = false; return pintaMen(); }
       var conPrecio = campos.some(function (i) { return i.id === 'pcN'; });
-      confirmar('Se pondrán a 0 los niños y los menores de ' + (cfg('edad.gratis_hasta') || 4) + ' años de todos los días' + (conPrecio ? ' y se borrará el precio cerrado por niño' : '') + '. ¿Seguro?', 'Poner a 0', true).then(function (si) {
+      confirmar('Se pondrán a 0 los niños de ' + ((+cfg('edad.gratis_hasta') || 4) + 1) + ' a ' + ((+cfg('edad.adulto_desde') || 9) - 1) + ' años y los de 0 a ' + (cfg('edad.gratis_hasta') || 4) + ' de todos los días' + (conPrecio ? ' y se borrará el precio cerrado por niño' : '') + '. ¿Seguro?', 'Poner a 0', true).then(function (si) {
         if (!si) return;
         campos.forEach(function (i) { i.value = ''; });
         men = false; pintaMen(); total();
