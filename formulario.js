@@ -318,37 +318,78 @@
       '<textarea id="hObs" maxlength="300">' + esc(h.observaciones || '') + '</textarea></div>';
   }
 
+  function precioCerradoForm() { // 2.7.1: precio cerrado de la reserva (solo alojamiento)
+    if (!aloj()) return null;
+    var g = (INFO && INFO.reserva && INFO.reserva.grupoDatos) || {};
+    function n(v) { v = String(v == null ? '' : v).replace('€', '').replace(',', '.').trim(); return v === '' || isNaN(+v) ? null : +v; }
+    var a = n(g.precioAdulto), b = n(g.precioNino);
+    return a == null && b == null ? null : { a: a, n: b };
+  }
+  function eurosC(v) { // 2.7.1
+    var n = Math.round((Number(v) || 0) * 100) / 100, e = Math.floor(n), c = Math.round((n - e) * 100);
+    return String(e).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (c ? ',' + (c < 10 ? '0' : '') + c : '') + ' €';
+  }
   function calculo() {
-    var s = { a: 0, n: 0 }, total = 0, falta = false;
+    var total = 0, falta = false, lineas = [], hayEspacios = false; // 2.7.1
     // Cada casilla es el total; se reparte igual que lo hará la Casa: primero los de 0 a 4 (gratis), luego los niños, el resto adultos.
     var pos = serviciosPosibles();
     var tot = {}; Object.keys(F.servMap).forEach(function (k) { if (!pos[k]) return; var sv = k.split('|')[1]; var v = F.servMap[k] || 0; var be = Math.min(F.personas.bebes, v); var ni = Math.min(F.personas.ninos, v - be);
       tot[sv] = tot[sv] || { a: 0, n: 0, b: 0 }; tot[sv].a += v - be - ni; tot[sv].n += ni; tot[sv].b += be; });
-    [['Desayuno', 'desayuno'], ['Comida', 'comida'], ['Cena', 'cena'], ['Noche', 'noche']].forEach(function (c) {
-      var x = tot[c[0]]; if (!x) return;
-      var pa = precio('precio.adulto.' + c[1]), pn = precio('precio.nino.' + c[1]);
-      if ((x.a && pa == null) || (x.n && pn == null)) falta = true;
-      total += x.a * (pa || 0) + x.n * (pn || 0);
+    var pc = precioCerradoForm(); // 2.7.1
+    if (pc) {
+      var xn = tot.Noche || { a: 0, n: 0 };
+      [['Precio cerrado · adultos', xn.a, pc.a], ['Precio cerrado · niños', xn.n, pc.n]].forEach(function (row) {
+        if (!row[1]) return;
+        if (row[2] == null) { falta = true; lineas.push({ txt: row[0] + ' (' + pl(row[1], 'noche', 'noches') + ')', imp: null }); }
+        else { var imp = Math.round(row[1] * row[2] * 100) / 100; lineas.push({ txt: row[0] + ' (' + pl(row[1], 'noche', 'noches') + ' × ' + eurosC(row[2]) + ')', imp: imp }); total += imp; }
+      });
+    } else {
+      [['Desayuno', 'desayuno', 'Desayunos'], ['Comida', 'comida', 'Comidas'], ['Cena', 'cena', 'Cenas'], ['Noche', 'noche', 'Alojamiento']].forEach(function (c) {
+        var x = tot[c[0]]; if (!x || !(x.a + x.n + x.b)) return;
+        var pa = precio('precio.adulto.' + c[1]), pn = precio('precio.nino.' + c[1]);
+        if ((x.a && pa == null) || (x.n && pn == null)) falta = true;
+        var imp = Math.round((x.a * (pa || 0) + x.n * (pn || 0)) * 100) / 100;
+        lineas.push({ txt: c[2], imp: imp });
+        total += imp;
+      });
+    }
+    // 2.7.1: espacios marcados en el formulario (su precio si tiene; «incluido» con precio cerrado; «a consultar» si no tiene precio)
+    var dsSet = {}; dias().forEach(function (d) { dsSet[d] = true; });
+    [['Salón', 'salon'], ['Salas', 'salas'], ['Capilla', 'capilla'], ['Garaje', 'garaje']].forEach(function (c) {
+      var nDias = 0;
+      Object.keys(F.salaSet || {}).forEach(function (k) {
+        if (!F.salaSet[k]) return;
+        var x = k.split('|');
+        if (x[1] === c[0] && dsSet[x[0]]) nDias++;
+      });
+      if (!nDias) return;
+      hayEspacios = true;
+      var pEsp = precio('precio.' + c[1]), txt = c[0] + ' (' + nDias + (nDias === 1 ? ' día' : ' días') + ')';
+      if (pc) { lineas.push({ txt: txt, imp: 0, incluido: true }); }  // 2.7.1: con precio cerrado, siempre incluido
+      else if (pEsp != null) { var impE = Math.round(nDias * pEsp * 100) / 100; lineas.push({ txt: txt, imp: impE }); total += impE; }
+      else { falta = true; lineas.push({ txt: txt, imp: null }); }
     });
-    return { total: Math.round(total * 100) / 100, falta: falta, tot: tot };
+    return { total: Math.round(total * 100) / 100, falta: falta, hayEspacios: hayEspacios, lineas: lineas, cerrado: pc, tot: tot }; // 2.7.1
   }
   /** 2.5.3: presupuesto resumido (una línea por servicio, total y total por persona entre los que pagan). */
   function pl(n, s, p) { return n + ' ' + (n === 1 ? s : p); }
   function htmlPresupuesto() {
-    var p = F.personas, c = calculo(), t = c.tot, n = totalPersonas();
+    var p = F.personas, c = calculo(), n = totalPersonas();
     if (!n) return '<div class="card"><div class="card-tit pri">Presupuesto estimado</div><p class="hint" style="margin:0">Sin número de personas no se puede hacer el presupuesto.</p></div>';
-    var filas = [['Desayuno', 'desayuno', 'Desayunos'], ['Comida', 'comida', 'Comidas'], ['Cena', 'cena', 'Cenas'], ['Noche', 'noche', 'Alojamiento']].map(function (k) {
-      var x = t[k[0]]; if (!x) return '';
-      var pa = precio('precio.adulto.' + k[1]), pn = precio('precio.nino.' + k[1]);
-      return '<div class="pre-fila"><span>' + k[2] + '</span><b>' + eur(x.a * (pa || 0) + x.n * (pn || 0)) + '</b></div>';
+    var filas = c.lineas.map(function (l) { // 2.7.1
+      return '<div class="pre-fila"><span>' + esc(l.txt) + '</span><b>' + (l.incluido ? 'incluido' : (l.imp == null ? 'a consultar' : eur(l.imp))) + '</b></div>';
     }).join('');
     function paga(edad) { return ['desayuno', 'comida', 'cena', 'noche'].some(function (k) { return (precio('precio.' + edad + '.' + k) || 0) > 0; }); }
-    var pagan = (paga('adulto') ? p.adultos : 0) + (paga('nino') ? p.ninos : 0);
+    var pagan = c.cerrado ? (((c.cerrado.a || 0) > 0 ? p.adultos : 0) + ((c.cerrado.n || 0) > 0 ? p.ninos : 0))
+      : ((paga('adulto') ? p.adultos : 0) + (paga('nino') ? p.ninos : 0)); // 2.7.1
+    var notaEsp = !c.hayEspacios ? '* Sin incluir el uso de espacios (salón, salas, capilla, garaje).'
+      : (c.falta ? '* Sin incluir los conceptos «a consultar».' : ''); // 2.7.1
     return '<div class="card"><div class="card-tit pri">Presupuesto estimado</div>' +
       '<div class="pre-pers"><b>' + pl(n, 'persona', 'personas') + '</b> · ' + pl(p.adultos, 'adulto', 'adultos') + (p.ninos ? ' · ' + pl(p.ninos, 'niño', 'niños') : '') + (p.bebes ? ' · ' + pl(p.bebes, 'bebé', 'bebés') : '') + '</div>' + filas +
-      '<div class="pre-fila pre-total"><span><b>Total previsto</b></span><b>' + eur(c.total) + '</b></div>' +
+      '<div class="pre-fila pre-total"><span><b>Total previsto' + (notaEsp ? '*' : '') + '</b></span><b>' + eur(c.total) + '</b></div>' + // 2.7.1
       '<div class="pre-fila"><span>Total por persona' + (pagan !== n ? ' <span class="hint">(entre ' + pagan + ' que pagan)</span>' : '') + '</span><b>' + (pagan ? eur(c.total / pagan) : '—') + '</b></div>' +
-      '<div class="hint" style="margin-top:6px">Es una estimación de alojamiento y comidas' + (c.falta ? ' (algún precio, a consultar)' : '') + '; las salas se presupuestan aparte. La Casa le enviará el presupuesto actualizado con estos datos.' + (p.bebes ? ' Los bebés (0 a ' + (aj('edad.gratis_hasta') || 4) + ' años) no pagan.' : '') + '</div></div>';
+      (notaEsp ? '<div class="hint" style="margin-top:4px">' + esc(notaEsp) + '</div>' : '') + // 2.7.1
+      '<div class="hint" style="margin-top:6px">Es una estimación. La Casa le enviará el presupuesto actualizado con estos datos.' + (p.bebes ? ' Los bebés (0 a ' + (aj('edad.gratis_hasta') || 4) + ' años) no pagan.' : '') + '</div></div>'; // 2.7.1
   }
   function paso4() {
     var p = F.personas, c = calculo(), t = c.tot;
