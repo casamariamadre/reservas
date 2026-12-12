@@ -1442,6 +1442,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         al editar, si el gestor cambia las horas → confirmada; si no, se queda como estaba. */
     function horaConfLeer() {
       if (!r) return tipoSel === 'Alojamiento' || (nuevoDia() && comidas === 'Sí') ? 'No' : 'Sí';
+      if (nuevoDia() && comidas === 'No') return 'Sí';  // sin comidas no hay formulario: la hora la fija el gestor
       var he = $('#fHEnt').value, hs = $('#fHSal').value;
       return (he && he !== r.horaEntrada) || (hs && hs !== r.horaSalida) ? 'Sí' : undefined;
     }
