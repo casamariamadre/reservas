@@ -326,3 +326,8 @@ input.in-ocre:focus { border-color: #9A5B00; box-shadow: 0 0 0 3px rgba(201, 138
 .pre-horarios { background: #F7F1EA; border-left: 3px solid #85200C; border-radius: 6px; padding: 8px 10px; margin: 10px 0 4px; font-size: 14px; line-height: 1.5; }
 .pre-horarios span { color: #555; font-size: 13px; }
 .zf-obs textarea { margin-top: 4px; }
+
+/* 2.8.1 · firma del cliente como imagen y sello del ecónomo apoyado sobre la línea */
+.ct-firma-caja { display: flex; align-items: flex-end; justify-content: center; overflow: visible; }
+.ct-firma-img { display: block; height: 100%; width: auto; max-width: 100%; }
+.ct-sello { display: block; height: 125%; width: auto; max-width: 100%; margin-bottom: -2px; }
