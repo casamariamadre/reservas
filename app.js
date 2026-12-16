@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.8.1'; // 2.8.1
-  var VERSION_FECHA = '14/12/2026'; // 2.8.1
+  var VERSION = '2.9.0'; // 2.9.0
+  var VERSION_FECHA = '16/12/2026'; // 2.9.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
   var $ = function (s, el) { return (el || document).querySelector(s); };
