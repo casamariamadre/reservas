@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.19.0'; // 2.19.0
+  var VERSION = '2.19.1'; // 2.19.1
   var VERSION_FECHA = '20/12/2026'; // 2.18.1
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -2303,7 +2303,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var acep = esAceptada(r), idq = encodeURIComponent(r.id);  // 2.8.0: aceptado → Aceptado (fijo) · Actualizado · Liquidación
     modo = modo === 'liquidacion' ? 'liquidacion' : (modo === 'aceptado' && acep) ? 'aceptado' : 'presupuesto';
     var doc = modo === 'presupuesto' && acep ? 'actualizado' : modo, sufOrigen = (q.desde ? '&desde=' + encodeURIComponent(q.desde) : '') + (q.ap ? '&ap=' + encodeURIComponent(q.ap) : '');
-    var conAct = !r.liquidada || ultEnviada(r, 'actualizado') || enviadoSinCopia(r, 'actualizado') || modo === 'presupuesto';
+    var conAct = !r.liquidada || ultEnviada(r, 'actualizado') || enviadoSinCopia(r, 'actualizado');
     var modos = (acep ? [['aceptado', 'Aceptado']].concat(conAct ? [['presupuesto', 'Actualizado']] : []) : [['presupuesto', 'Presupuesto']]).concat([['liquidacion', 'Liquidación']]);
     var puedeFz = modo === 'liquidacion' && !r.liquidada && r.pagaFianza !== 'No' && senalPagada(r).pagada;
     var descontarFz = modo === 'liquidacion' && r.pagaFianza !== 'No' && senalPagada(r).pagada ? ultimaMarcaFianzaDescontada(r) : false, datosFijos = null;
@@ -2320,11 +2320,12 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       }
       var em = ultEnviada(r, doc), antes = enviadoSinCopia(r, doc), n = ultimaNota(r, doc === 'actualizado' ? ['Presupuesto actualizado enviado'] : ['Contrato enviado', 'Contrato: enlace creado']);
       if (em) return leerEmision(em.eid).then(function (c) {
-        if (DOCS.igual(c.datos, hojaViva(r, doc)) || r.liquidada) return { tipo: 'fijo', em: em, datos: c.datos };
-        return q.cambios ? { tipo: 'borrador', em: em } : { tipo: 'cambios', em: em, datos: c.datos };
+        if (DOCS.igual(c.datos, hojaViva(r, doc)) || r.liquidada) return { tipo: 'fijo', em: em, datos: c.datos, fecha: n && n.fecha };
+        return q.cambios ? { tipo: 'borrador', em: em, fecha: n && n.fecha } : { tipo: 'cambios', em: em, datos: c.datos, fecha: n && n.fecha };
       });
       if (antes === 'igual') return Promise.resolve({ tipo: 'antes', datos: limpia(n && n.fecha), fecha: n && n.fecha });
       if (antes && r.liquidada) return Promise.resolve({ tipo: 'nada', fecha: n && n.fecha });
+      if (r.liquidada) return Promise.resolve({ tipo: 'noenviado' });  // ya liquidada: no hay presupuesto que preparar
       if (doc === 'actualizado') {  // ¿dice lo mismo que lo aceptado? Entonces no hay nada que actualizar
         var ea = emisionesDe(r, 'aceptado').pop();
         if (ea) return leerEmision(ea.eid).then(function (c) {
@@ -2336,7 +2337,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       return Promise.resolve({ tipo: 'borrador', antes: antes });
     }
     function dibujar(s) {
-      var t = s.tipo, borr = t === 'borrador', em = s.em, liqu = modo === 'liquidacion', v = em ? 'v' + em.version : '', cuando = em ? marcaLegible(em.enviadoEl || em.el) : s.fecha ? marcaLegible(s.fecha) : '';
+      var t = s.tipo, borr = t === 'borrador', em = s.em, liqu = modo === 'liquidacion', v = em ? 'v' + em.version : '', cuando = em && (em.enviadoEl || !s.fecha) ? marcaLegible(em.enviadoEl || em.el) : s.fecha ? marcaLegible(s.fecha) : '';
       var falta = !borr && (liqu ? faltaEnlacePago(r) : (t === 'fijo' || t === 'cambios') && faltaEnviar(r, accionEnvio(r, doc)));
       var corregir = !r.liquidada && (borr || t === 'sincambios' || (!liqu && (t === 'fijo' || t === 'antes'))) ? '<button class="btn sec" id="hServ">Corregir servicios</button>' : '';
       var imprimir = ['fijo', 'cambios', 'antes', 'aceptado'].indexOf(t) >= 0 ? '<button class="btn sec" id="hPdf">Imprimir / PDF</button>' : '';
@@ -2346,13 +2347,14 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         : borr ? '<b>Borrador.</b> Solo para revisarlo aquí: hasta que pulses «Validar» no se puede imprimir ni enviar.' + (em && !liqu ? ' El grupo sigue viendo la ' + v + ', del ' + esc(cuando) + '.' : '') + (s.antes === 'otro' ? ' Lo que se envió antes no cambia: su PDF está en Drive.' : '')
         : t === 'sincambios' ? '<b>Sin cambios</b> respecto a lo que aceptó el grupo: no hay nada que enviar.'
         : t === 'nada' ? 'Se envió el ' + esc(cuando) + ', antes de que la app guardara copias. Lo que recibió el grupo es el PDF archivado en Drive.'
-        : t === 'antes' ? '<b>Enviado el ' + esc(cuando) + '</b>, antes de que la app guardara copias. Lo que recibió el grupo es el PDF archivado en Drive; esta hoja se calcula con los datos de ahora.'
+        : t === 'noenviado' ? 'No se envió ningún presupuesto desde la app. La reserva ya está liquidada: lo que cuenta es la liquidación.'
+        : t === 'antes' ? '<b>' + (liqu ? 'Enviada' : 'Enviado') + ' el ' + esc(cuando) + '</b>, antes de que la app guardara copias. Lo que recibió el grupo es el PDF archivado en Drive; esta hoja se calcula con los datos de ahora.'
         : t === 'cambios' ? '<b>' + (falta ? 'Validado' : 'Enviado') + ' · ' + v + '</b> (' + esc(cuando) + '). Es lo que ve el grupo. Después ha habido cambios en la reserva, sin validar.'
         : '<b>' + (falta ? (liqu ? 'Validada' : 'Validado') + ' · ' + v + '.</b> Falta ' + (liqu ? 'enviarla' : 'enviarlo') + ' al grupo.' : (liqu ? 'Enviada' : 'Enviado') + ' · ' + v + '</b> (' + esc(cuando) + ').') + (liqu ? ' Para cambiarla: paso Liquidación › Más opciones › «Corregir la liquidación».' : '');
       $('#hBtns').innerHTML = main + corregir + imprimir;
       $('#hNota').innerHTML = nota; $('#hFz').hidden = !(puedeFz && borr);
       datosFijos = imprimir ? s.datos : null;
-      $('#hMarco').innerHTML = borr ? DOCS.hoja(hojaViva(r, doc, descontarFz)) : t === 'nada' ? '' : s.datos ? (s.datos.sinFijar ? '<p class="hd-aviso">Aceptado antes de la versión 2.10.0: falta fijar su copia (Ajustes › Mantenimiento › «Fijar presupuestos ya aceptados»).</p>' : '') + DOCS.hoja(s.datos)
+      $('#hMarco').innerHTML = borr ? DOCS.hoja(hojaViva(r, doc, descontarFz)) : t === 'nada' || t === 'noenviado' ? '' : s.datos ? (s.datos.sinFijar ? '<p class="hd-aviso">Aceptado antes de la versión 2.10.0: falta fijar su copia (Ajustes › Mantenimiento › «Fijar presupuestos ya aceptados»).</p>' : '') + DOCS.hoja(s.datos)
         : '<p class="hd-aviso">Esta reserva se marcó como firmada en papel (antes de la versión 2.8.0) y no tiene guardada la foto del presupuesto. Su PDF, si se envió, está en Drive (Presupuesto).</p>';
       $('#hNoImp').hidden = !borr;
       if ($('#hEnviar')) $('#hEnviar').onclick = function () { enviarValidado(r, doc); };
