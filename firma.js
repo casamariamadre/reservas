@@ -9,7 +9,7 @@
   var TOKEN = decodeURIComponent((location.hash || '').replace(/^#/, ''));
   var $ = function (s) { return document.querySelector(s); };
   var vista = $('#fgVista'), pie = $('#fgPie');
-  var INFO = null, trazos = [], ED = null, avisoVisto = false;
+  var INFO = null, trazos = [], ED = null;
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function legible(t) { var p = String(t).slice(0, 10).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
@@ -50,31 +50,16 @@
     $('#fgGrupo').textContent = d.reserva.grupo + ' · ' + legible(d.reserva.entrada) + ' a ' + legible(d.reserva.salida);
     if (d.firmado) { INFO.aceptado = d.aceptado || null; return yaFirmado(); }
     // 2.5.3: si el grupo aún no envió el formulario, puede poner sus personas y quitar comidas
-    if (d.editable) ED = { pax: Object.assign({ adultos: 0, ninos: 0, bebes: 0 }, d.editable.pax), quitadas: {} };
-    if (ED) (d.editable.quitadas || []).forEach(function (k) { ED.quitadas[k] = true; });
-    if (guiaVista()) pintar(); else verGuia(function () { recordarGuia(); pintar(); });  // 2.15.0
+    ED = null;  // 2.34.0: personas y comidas solo para comprobar (las da la Casa)
+    function empezar() { pintar(); avisoInicial(); }  // 2.20.0
+    // 2.29.0: los tres pasos salen cada vez que se abre, hasta firmar; sin la imagen del paso 1 (lo dice «Ahora os toca»)
+    DOCS.tresPasos(1, [{ h: '<b><i>Revisad</i> la reserva</b>: fechas, personas y comidas.' }, { h: '<b><i>Completad o corregid</i> vuestros datos.</b>' }, { h: '<b><i>Aceptad y firmad</i> con el dedo.</b>' }]
+      .concat(INFO.sinFianza ? [] : [{ h: '<b><i>Pagad la fianza</i> y subid el justificante.</b>' }]), empezar);
   }).catch(function (e) {
     mensaje(e.codigo === 'ENLACE' ? 'Enlace no válido' : 'No se pudo abrir', e.message || 'Inténtelo de nuevo más tarde.');
   });
 
-  // ---------------- 2.15.0 (D64) · «¿Qué os toca hacer?»: la infografía, antes del presupuesto y solo la primera vez ----------------
-  // «Entendido» solo pasa de pantalla: no acepta ni firma nada. Se recuerda en el dispositivo, sin guardar el enlace.
-  var CLAVE_GUIA = 'mm:guiaVista', GUIA_IMG = 'img/que-os-toca-hacer.svg', guiaYa = false;
-  function guiaVista() { try { return guiaYa || !!localStorage.getItem(CLAVE_GUIA); } catch (e) { return guiaYa; } }
-  function recordarGuia() { guiaYa = true; try { localStorage.setItem(CLAVE_GUIA, '1'); } catch (e) {} }
-  if (TOKEN && !guiaVista()) (new Image()).src = GUIA_IMG;  // se va descargando mientras llegan los datos
-  function verGuia(seguir) {
-    var d = document.createElement('div');
-    d.className = 'guia'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', '¿Qué os toca hacer?');
-    d.innerHTML = '<div class="guia-img"><div class="fg-marca"><img src="icons/icon-192.png" alt=""><span>Casa de Espiritualidad<br><b>María Madre</b></span></div><img class="guia-dib" src="' + GUIA_IMG + '" width="600" height="958" alt="¿Qué os toca hacer? Paso 1, ahora: aceptar y confirmar. Revisar el presupuesto, firmar con el dedo y pagar la fianza, si la hay. Paso 2, 15 días antes: informarnos de horarios, personas, comidas, alergias y habitaciones. Al terminar, la liquidación."></div>' +
-      '<div class="guia-pie"><button type="button" class="b-pri">Entendido</button></div>';
-    var hecho = false;
-    function pasar() { if (hecho) return; hecho = true; d.remove(); document.body.classList.remove('con-guia'); if (seguir) seguir(); }
-    d.querySelector('.guia-dib').onerror = pasar;  // si la imagen no llega, se sigue sin ella
-    d.querySelector('button').onclick = pasar;
-    document.body.classList.add('con-guia'); document.body.appendChild(d);
-    d.querySelector('button').focus({ preventScroll: true });
-  }
+  // 2.29.0: la imagen «¿Qué os toca hacer?» y la del paso 1 ya no salen: lo explican los tres pasos (DOCS.tresPasos).
 
   function mensaje(tit, txt, casa) {
     pie.hidden = true;
@@ -94,20 +79,25 @@
       var v = datos[k]; return '<span class="hueco" data-h="' + k + '">' + (v ? esc(v) : '________') + '</span>';
     });
   }
-  function htmlDoc(doc, datos, firma, imagenes, comunicaciones) {
-    var c = doc.consentimiento || {}, casa = INFO.casa || {};
+  function htmlDoc(doc, datos, firma, imagenes, comunicaciones, suelto) {
+    var c = doc.consentimiento || {}, casa = INFO.casa || {}, nuevo = doc.diseno === 2 || suelto;  // 2.21.0: plantilla única; lo firmado antes conserva su dibujo
     var usarEnt = !!(datos.entidadPropia || datos.cif_cliente || datos.domicilio);
     var dniVal = String(datos.dni || '').trim();
-    var cuerpo = (doc.bloques || []).map(function (b) {
+    var trozos = (doc.bloques || []).map(function (b) {
       if (b.entidad && b.alt) {
         var conEnt = envolverIban(rellenarHuecos(b.x, datos), casa.iban);
         var sinEnt = envolverIban(esc(b.alt)
           .replace(/\{representante\}/g, '<span class="hueco" data-h="representante">' + (datos.representante ? esc(datos.representante) : '________') + '</span>')
           .replace(/\{dni_frase\}/g, '<span class="hueco-dni-frase">' + (dniVal ? ', con DNI ' + esc(dniVal) : '') + '</span>'), casa.iban);
-        return '<p><span class="frase-con-ent"' + (usarEnt ? '' : ' hidden') + '>' + conEnt + '</span>' +
-          '<span class="frase-sin-ent"' + (usarEnt ? ' hidden' : '') + '>' + sinEnt + '</span></p>';
+        return { t: b.t, html: '<span class="frase-con-ent"' + (usarEnt ? '' : ' hidden') + '>' + conEnt + '</span>' +
+          '<span class="frase-sin-ent"' + (usarEnt ? ' hidden' : '') + '>' + sinEnt + '</span>' };
       }
-      var x = envolverIban(rellenarHuecos(b.x, datos), casa.iban);
+      return { t: b.t, html: envolverIban(rellenarHuecos(b.x, datos), casa.iban) };
+    });
+    if (nuevo) return DOCS.contrato({ casa: (INFO.firmado && (INFO.firmado.documento || {}).casa) || doc.casa || casa, ref: datos.ref, suelto: suelto, estado: datos.firmadoEl ? 'Firmadas el ' + legible(String(datos.firmadoEl).slice(0, 10)) : '', bloques: trozos, observaciones: doc.observaciones, consentimiento: c,
+      imagenes: imagenes, comunicaciones: comunicaciones, firmante: casa.firmante, cargo: casa.cargo, firma: firma, nombre: firma ? datos.representante : '', dni: firma ? datos.dni : '', cargoCliente: firma ? datos.cargo : '', firmadoEl: datos.firmadoEl ? marca(datos.firmadoEl) : '' });
+    var cuerpo = trozos.map(function (b) {
+      var x = b.html;
       return b.t === 'h' ? '<h3 class="ct-h">' + x + '</h3>' : b.t === 'c' ? '<h4 class="ct-c">' + x + '</h4>' : b.t === 'd' ? '<p class="ct-d">' + x + '</p>' : '<p>' + x + '</p>';
     }).join('');
     var hd = doc.horarios || (INFO.firmado ? null : INFO.horarios);  // 2.8.0: horarios y observaciones (lo firmado antes de la 2.8.0 no los lleva)
@@ -127,51 +117,24 @@
   }
   /** 2.8.1: la firma va como imagen (el PDF archivado no escalaba bien el SVG y la cortaba). */
   function svgFirma(d) {
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200" viewBox="0 0 600 200"><path d="' + esc(d) + '" fill="none" stroke="#123" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    return '<div class="ct-firma ct-firma-caja"><img class="ct-firma-img" alt="Firma" src="data:image/svg+xml;base64,' + btoa(svg) + '"></div>';
+    return '<div class="ct-firma ct-firma-caja"><img class="ct-firma-img" alt="Firma" src="' + DOCS.srcFirma(d) + '"></div>';  // 2.35.0
   }
   /** 2.8.1: sello del ecónomo (Administración diocesana), apoyado sobre la línea. */
   function selloCasa() { return '<div class="ct-firma ct-firma-caja"><img class="ct-sello" alt="Sello de la Administración diocesana" src="img/sello-economo.png"></div>'; }
 
-  // ---------------- PDF para el archivo de documentos (2.6.2) ----------------
-  var HTML2PDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
-  var html2pdfCarga = null;
-  function cargarHtml2Pdf() {
-    if (window.html2pdf) return Promise.resolve(window.html2pdf);
-    if (html2pdfCarga) return html2pdfCarga;
-    html2pdfCarga = new Promise(function (ok, mal) {
-      var s = document.createElement('script');
-      s.src = HTML2PDF_URL; s.crossOrigin = 'anonymous';
-      s.onload = function () { window.html2pdf ? ok(window.html2pdf) : mal(new Error('No se pudo preparar el PDF.')); };
-      s.onerror = function () { html2pdfCarga = null; mal(new Error('No se pudo cargar el programa de PDF.')); };
-      document.head.appendChild(s);
-    });
-    return html2pdfCarga;
+  // ---------------- PDF de los documentos firmados (2.21.0: el mismo que se archiva y el que se descarga) ----------------
+  var PDFS = {};
+  function pdfDe(tipo) {
+    if (!PDFS[tipo]) PDFS[tipo] = (tipo === 'aceptado' ? DOCS.pdfBlob(DOCS.hoja(INFO.aceptado)) : DOCS.pdfBlob(copia(), 'pdf-archivo-firma')).catch(function (e) { delete PDFS[tipo]; throw e; });
+    return PDFS[tipo];
   }
   /** 2.10.0: archiva los dos documentos: las condiciones firmadas y el presupuesto aceptado (uno detrás de otro). */
   function archivarCopiaFirmada() {
-    archivarUno('condiciones', copia()).then(function () { if (INFO.aceptado) return archivarUno('aceptado', DOCS.hoja(INFO.aceptado)); });
+    archivarUno('condiciones').then(function () { if (INFO.aceptado) return archivarUno('aceptado'); });
   }
-  function archivarUno(tipo, html) {
-    return cargarHtml2Pdf().then(function (html2pdf) {
-      var cont = document.createElement('div');
-      cont.className = 'pdf-archivo-firma' + (tipo === 'aceptado' ? ' pdf-archivo' : '');
-      cont.innerHTML = html;
-      var opt = {
-        margin: [14, 14, 14, 14],
-        image: { type: 'jpeg', quality: 0.85 },
-        html2canvas: { scale: 1.5, useCORS: true, backgroundColor: '#ffffff', logging: false },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'], avoid: ['.ct-firmas', '.pre-fila', '.hd-fin', '.hd-pie', '.hd-tabla tr'] }
-      };
-      return html2pdf().set(opt).from(cont).outputPdf('datauristring');
-    }).then(function (uri) {
-      var s = String(uri || ''), coma = s.indexOf(',');
-      var b64 = (coma >= 0 ? s.slice(coma + 1) : s).trim();
-      if (b64) return DB.archivarFirma(TOKEN, b64, tipo);
-    }).catch(function (e) {
-      console.warn('No se pudo archivar el PDF de las condiciones:', e);
-    });
+  function archivarUno(tipo) {
+    return pdfDe(tipo).then(DOCS.base64).then(function (b64) { return DB.archivarFirma(TOKEN, b64, tipo); })
+      .catch(function (e) { console.warn('No se pudo archivar el PDF (' + tipo + '):', e); });
   }
 
   // ---------------- Presupuesto (2.5.3: resumido, con total por persona) ----------------
@@ -239,7 +202,7 @@
       '<div class="pre-fila pre-total"><span><b>Total previsto' + (notaEsp ? '*' : '') + '</b></span><b>' + eur(R.total) + '</b></div>' + // 2.7.1
       '<div class="pre-fila"><span>Total por persona' + (R.pagantes !== totalPax(p) ? ' <span class="hint">(entre ' + R.pagantes + ' que pagan)</span>' : '') + '</span><b>' + (R.pagantes ? eur(R.porPersona) : '—') + '</b></div>' +
       (notaEsp ? '<div class="hint" style="margin:4px 0 0">' + esc(notaEsp) + '</div>' : '') + // 2.7.1
-      '<div class="hint" style="margin:4px 0 6px">' + (enDoc || INFO.firmado ? 'Los cambios posteriores se ajustan en la liquidación.' : 'Al aceptarlo, este será el presupuesto de su reserva. Los cambios posteriores se ajustan en la liquidación.') + (p.bebes ? ' Los bebés (0 a ' + esc(R.gratisHasta || 4) + ' años) no pagan.' : '') + '</div>'; // 2.7.1
+      '<div class="hint" style="margin:4px 0 6px">' + (enDoc || INFO.firmado ? 'Los cambios posteriores se ajustan en la liquidación.' : 'Es una valoración inicial. El importe definitivo será el de la liquidación.') + (p.bebes ? ' Los bebés (0 a ' + esc(R.gratisHasta || 4) + ' años) no pagan.' : '') + '</div>'; // 2.7.1
   }
   function stepper(k, v, tit) {
     var et = tit.replace(/<[^>]+>/g, '').replace(/"/g, '');
@@ -294,12 +257,15 @@
     var c = $('#cPre'); if (!c) return;
     c.outerHTML = presupuesto(); enlazarPresupuesto();
   }
-  function avisoEstimacion() {
-    if (avisoVisto) return; avisoVisto = true;
+  /** 2.20.0: para qué es la página, después de la imagen y antes de los datos. Sustituye al aviso que salía al cambiar las personas. */
+  function avisoInicial() {
     var m = document.createElement('div'); m.className = 'fg-modal';
-    m.innerHTML = '<div class="fg-modal-caja"><p><b>Presupuesto según sus datos.</b></p><p>Al aceptarlo, será el presupuesto de su reserva. Los cambios posteriores se ajustan en la liquidación.</p><button type="button" class="b-pri">Entendido</button></div>';  // 2.8.0
+    m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'avIniTit');
+    m.innerHTML = '<div class="fg-modal-caja"><p id="avIniTit" style="font-size:18px"><b>Antes de empezar</b></p><p>Este formulario sirve para <b>confirmar vuestra reserva</b>.</p>' +
+      '<p>El importe es una <b>valoración inicial, no vinculante</b>: el definitivo será el de la liquidación, según lo que uséis.</p><button type="button" class="b-pri">Entendido</button></div>';
     document.body.appendChild(m);
     m.querySelector('button').onclick = function () { m.remove(); };
+    m.querySelector('button').focus({ preventScroll: true });
   }
   /** 2.6.11: ventana de confirmación (botón / Volver). */
   function preguntar(texto, boton, si) {
@@ -311,14 +277,14 @@
   }
   function enlazarPresupuesto() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-px]'), function (b) {
-      b.onclick = function () { var k = b.dataset.px; ED.tocado = true; ED.pax[k] = Math.max(0, Math.min(999, (ED.pax[k] || 0) + (+b.dataset.d))); repintarPresupuesto(); avisoEstimacion(); };
+      b.onclick = function () { var k = b.dataset.px; ED.tocado = true; ED.pax[k] = Math.max(0, Math.min(999, (ED.pax[k] || 0) + (+b.dataset.d))); repintarPresupuesto(); };
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-pmen]'), function (b) {  // 2.6.11
       b.onclick = function () {
         if (b.dataset.pmen === 'si') { ED.menores = true; return repintarPresupuesto(); }
         if (!ED.pax.ninos && !ED.pax.bebes) { ED.menores = false; return repintarPresupuesto(); }
         preguntar('Se pondrán a 0 los niños y los bebés. ¿Seguro?', 'Poner a 0', function () {
-          ED.tocado = true; ED.pax.ninos = 0; ED.pax.bebes = 0; ED.menores = false; repintarPresupuesto(); avisoEstimacion();
+          ED.tocado = true; ED.pax.ninos = 0; ED.pax.bebes = 0; ED.menores = false; repintarPresupuesto();
         });
       };
     });
@@ -346,12 +312,9 @@
       return '<div class="card senal-box" id="boxSenal"><div class="card-tit pri">Pago de la fianza</div>' + datosPago +
         '<div class="hint" style="margin-top:6px">Tras aceptar y firmar podrá adjuntar aquí el comprobante del pago.</div></div>';
     }
-    var input = '<input type="file" id="fComp" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>';
     if (s.comprobanteEl) {
       return '<div class="card senal-box" id="boxSenal"><div class="card-tit pri">Pago de la fianza</div>' + datosPago +
-        '<div class="senal-est" id="sCompMsg"><p class="senal-msg ok">✓ Comprobante recibido el ' + esc(marca(s.comprobanteEl)) + '.</p>' +
-        '<div class="senal-btns"><button type="button" class="b-sec" id="bAdjuntar">Sustituir comprobante</button></div>' +
-        '<div class="hint" style="margin-top:6px">PDF, JPG o PNG (máximo 5 MB).</div></div>' + input + '</div>';
+        '<div class="senal-est" id="sCompMsg"><p class="senal-msg ok">✓ Comprobante recibido el ' + esc(marca(s.comprobanteEl)) + '. La Casa lo comprobará.</p></div></div>';
     }
     return '<div class="card senal-box" id="boxSenal"><div class="card-tit pri">Pago de la fianza</div>' + datosPago +
       '<div class="senal-est" id="sCompMsg">' +
@@ -361,49 +324,22 @@
           '<button type="button" class="b-sec" id="bMasTarde">Lo adjuntaré más tarde</button>' +
         '</div>' +
         '<div class="hint" style="margin-top:6px">Solo PDF, JPG o PNG, de hasta 5 MB.</div>' +
-      '</div>' + input + '</div>';
+      '</div></div>';
   }
 
   function enlazarSenal() {
-    var inp = $('#fComp'), bAdj = $('#bAdjuntar'), bMas = $('#bMasTarde'), msg = $('#sCompMsg');
-    if (!inp) return;
-    if (bAdj) bAdj.onclick = function () { inp.value = ''; inp.click(); };
+    var bAdj = $('#bAdjuntar'), bMas = $('#bMasTarde'), msg = $('#sCompMsg');
+    if (bAdj) bAdj.onclick = function () {  // 2.25.0: se ve antes de enviarlo; una vez enviado, no se cambia
+      JUSTIFICANTE.elegir({ titulo: '¿Es este el comprobante de la fianza?', aviso: function (m) { toast(m, true); }, enviar: function (x) { return DB.adjuntarComprobante(TOKEN, x); },
+        hecho: function (r) {
+          INFO.senal = INFO.senal || {}; INFO.senal.comprobanteEl = r.comprobanteEl;
+          msg.innerHTML = '<p class="senal-msg ok">✓ Comprobante recibido. La Casa lo comprobará y confirmará su reserva.</p>';
+        } });
+    };
     if (bMas) bMas.onclick = function () {
       msg.innerHTML = '<p class="senal-msg">De acuerdo. Puede volver a este mismo enlace cuando quiera para adjuntarlo. Si pasan 7 días sin recibirlo, la Casa se lo recordará.</p>' +
         '<div class="senal-btns"><button type="button" class="b-sec" id="bAdjuntar">Adjuntar comprobante</button></div>';
       enlazarSenal();
-    };
-    inp.onchange = function () {
-      var f = inp.files && inp.files[0];
-      if (!f) return;
-      var ext = (f.name.split('.').pop() || '').toLowerCase();
-      var mime = (f.type || '').toLowerCase();
-      var tipo = (ext === 'pdf' || mime === 'application/pdf') ? 'pdf'
-        : (ext === 'jpg' || ext === 'jpeg' || mime === 'image/jpeg') ? 'jpg'
-        : (ext === 'png' || mime === 'image/png') ? 'png' : '';
-      if (!tipo) return toast('Solo se admiten archivos PDF, JPG o PNG.', true);
-      if (f.size > 5 * 1024 * 1024) return toast('El archivo supera el tamaño máximo de 5 MB.', true);
-      if (bAdj) { bAdj.disabled = true; bAdj.textContent = 'Subiendo…'; }
-      var rd = new FileReader();
-      rd.onload = function () {
-        var b64 = String(rd.result || '').replace(/^data:[^;]+;base64,/, '');
-        DB.adjuntarComprobante(TOKEN, { tipo: tipo, base64: b64 }).then(function (r) {
-          INFO.senal = INFO.senal || {};
-          INFO.senal.comprobanteEl = r.comprobanteEl;
-          msg.innerHTML = '<p class="senal-msg ok">✓ Comprobante recibido. La Casa lo comprobará y confirmará su reserva.</p>' +
-            '<div class="senal-btns"><button type="button" class="b-sec" id="bAdjuntar">Sustituir comprobante</button></div>';
-          toast('Comprobante recibido');
-          enlazarSenal();
-        }).catch(function (e) {
-          if (bAdj) { bAdj.disabled = false; bAdj.textContent = 'Adjuntar comprobante'; }
-          toast(e.message || 'No se pudo enviar el comprobante.', true);
-        });
-      };
-      rd.onerror = function () {
-        if (bAdj) { bAdj.disabled = false; bAdj.textContent = 'Adjuntar comprobante'; }
-        toast('No se pudo leer el archivo.', true);
-      };
-      rd.readAsDataURL(f);
     };
   }
 
@@ -416,54 +352,21 @@
       (pg.iban ? '<div class="pre-fila pre-copia"><span>Cuenta (IBAN)</span><span class="val-copia"><b class="iban">' + esc(pg.iban) + '</b>' + btnCopiar(pg.iban, true) + '</span></div>' : '') +
       (pg.concepto ? '<div class="pre-fila pre-copia"><span>Concepto</span><span class="val-copia"><b>' + esc(pg.concepto) + '</b>' + btnCopiar(pg.concepto, false) + '</span></div>' : '') +
       '<div class="pre-fila"><span>Plazo</span><b>' + diasTxt + '</b></div>';
-    var input = '<input type="file" id="fCompPago" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>';
     var est = pg.comprobanteEl
-      ? '<p class="senal-msg ok">✓ Comprobante recibido. La Casa lo comprobará.</p>' +
-        '<div class="senal-btns"><button type="button" class="b-sec" id="bAdjPago">Sustituir comprobante</button></div>' +
-        '<div class="hint" style="margin-top:6px">PDF, JPG o PNG (máximo 5 MB).</div>'
+      ? '<p class="senal-msg ok">✓ Comprobante recibido. La Casa lo comprobará.</p>'
       : '<div class="senal-btns"><button type="button" class="b-pri" id="bAdjPago">Adjuntar el comprobante del pago</button></div>' +
         '<div class="hint" style="margin-top:6px">PDF, JPG o PNG (máximo 5 MB).</div>';
     return '<div class="card senal-box" id="boxPago"><div class="card-tit pri">Pago de la liquidación</div>' + datos +
-      '<div class="senal-est" id="sPagoMsg">' + est + '</div>' + input + '</div>';
+      '<div class="senal-est" id="sPagoMsg">' + est + '</div></div>';
   }
   function enlazarPago() {
-    var inp = $('#fCompPago'), bAdj = $('#bAdjPago'), msg = $('#sPagoMsg');
-    if (!inp) return;
-    var textoOrig = bAdj ? bAdj.textContent : 'Adjuntar el comprobante del pago';
-    if (bAdj) bAdj.onclick = function () { inp.value = ''; inp.click(); };
-    inp.onchange = function () {
-      var f = inp.files && inp.files[0];
-      if (!f) return;
-      var ext = (f.name.split('.').pop() || '').toLowerCase();
-      var mime = (f.type || '').toLowerCase();
-      var tipo = (ext === 'pdf' || mime === 'application/pdf') ? 'pdf'
-        : (ext === 'jpg' || ext === 'jpeg' || mime === 'image/jpeg') ? 'jpg'
-        : (ext === 'png' || mime === 'image/png') ? 'png' : '';
-      if (!tipo) return toast('Solo se admiten archivos PDF, JPG o PNG.', true);
-      if (f.size > 5 * 1024 * 1024) return toast('El archivo supera el tamaño máximo de 5 MB.', true);
-      if (bAdj) { bAdj.disabled = true; bAdj.textContent = 'Subiendo…'; }
-      var rd = new FileReader();
-      rd.onload = function () {
-        var b64 = String(rd.result || '').replace(/^data:[^;]+;base64,/, '');
-        DB.adjuntarComprobantePago(TOKEN, { tipo: tipo, base64: b64 }).then(function (r) {
-          INFO.pago = INFO.pago || {};
-          INFO.pago.comprobanteEl = r.comprobanteEl;
-          INFO.pago.comprobanteTipo = r.comprobanteTipo;
-          msg.innerHTML = '<p class="senal-msg ok">✓ Comprobante recibido. La Casa lo comprobará.</p>' +
-            '<div class="senal-btns"><button type="button" class="b-sec" id="bAdjPago">Sustituir comprobante</button></div>' +
-            '<div class="hint" style="margin-top:6px">PDF, JPG o PNG (máximo 5 MB).</div>';
-          toast('Comprobante recibido');
-          enlazarPago();
-        }).catch(function (e) {
-          if (bAdj) { bAdj.disabled = false; bAdj.textContent = textoOrig; }
-          toast(e.message || 'No se pudo enviar el comprobante.', true);
-        });
-      };
-      rd.onerror = function () {
-        if (bAdj) { bAdj.disabled = false; bAdj.textContent = textoOrig; }
-        toast('No se pudo leer el archivo.', true);
-      };
-      rd.readAsDataURL(f);
+    var bAdj = $('#bAdjPago');
+    if (bAdj) bAdj.onclick = function () {
+      JUSTIFICANTE.elegir({ titulo: '¿Es este el comprobante del pago?', aviso: function (m) { toast(m, true); }, enviar: function (x) { return DB.adjuntarComprobantePago(TOKEN, x); },
+        hecho: function (r) {
+          INFO.pago = INFO.pago || {}; INFO.pago.comprobanteEl = r.comprobanteEl; INFO.pago.comprobanteTipo = r.comprobanteTipo;
+          $('#sPagoMsg').innerHTML = '<p class="senal-msg ok">✓ Comprobante recibido. La Casa lo comprobará.</p>';
+        } });
     };
   }
   function soloPago() {
@@ -510,27 +413,30 @@
           '<textarea id="fObs" maxlength="500" rows="3" placeholder="Por ejemplo: otros horarios de comidas, necesidades especiales…"></textarea>' +
         '</div>' +
         '<div class="zf-paso zf-casillas">' +
-          '<label class="chk"><input type="checkbox" id="kAcepto"><span>② He leído y acepto el presupuesto y <a href="#doc" id="aCond">las condiciones</a> de la reserva. <b>(obligatorio)</b></span></label>' +
+          '<label class="chk" id="lAcepto"><input type="checkbox" id="kAcepto"><span>② He leído y acepto el presupuesto y <a href="#doc" id="aCond">las condiciones</a> de la reserva. <b>(obligatorio)</b></span></label>' +
           (c.imagenes ? '<label class="chk chk-opc"><input type="checkbox" id="kImg"><span>' + esc(c.imagenes) + ' (opcional)</span></label>' : '') +
           (c.comunicaciones ? '<label class="chk chk-opc"><input type="checkbox" id="kCom"><span>' + esc(c.comunicaciones) + ' (opcional)</span></label>' : '') +
         '</div>' +
         '<details class="zf-paso" id="dFirma">' +
           '<summary><span class="zf-firma-sum" id="sFirma">③ ✍ Pulse aquí para firmar</span></summary>' +
           '<div class="zf-cuerpo">' +
-            '<div class="zf-firma-bar"><span class="hint">Firme con el dedo dentro del recuadro.</span><button type="button" class="b-link" id="bBorrar">Borrar firma</button></div>' +
+            '<div class="zf-firma-bar"><span class="hint">Firme con el dedo dentro del recuadro, sin llegar a los bordes.</span></div>' +
             '<canvas id="pad" class="pad" aria-label="Recuadro para firmar"></canvas>' +
+            '<button type="button" class="b-sec b-borrar" id="bBorrar" disabled>Borrar la firma y repetirla</button>' +
           '</div>' +
         '</details>' +
       '</div>' +
       '<details class="card cond-plegable" id="doc" style="padding:0">' +
         '<summary><span>📄 Condiciones de la reserva (leer)</span><span>›</span></summary>' +
-        htmlDoc(INFO.documento, { representante: nomInicial, dni: p.dni, cargo: p.cargo, domicilio: hayEntPrevia ? p.domicilio : '', cif_cliente: hayEntPrevia ? p.cif : '', entidad: (p.entidad || '').trim() || (INFO.reserva ? INFO.reserva.grupo : ''), entidadPropia: hayEntPrevia ? p.entidad : '' }, null, false, false) +
+        '<div id="docIni"></div>' + htmlDoc(INFO.documento, { representante: nomInicial, dni: p.dni, cargo: p.cargo, domicilio: hayEntPrevia ? p.domicilio : '', cif_cliente: hayEntPrevia ? p.cif : '', entidad: (p.entidad || '').trim() || (INFO.reserva ? INFO.reserva.grupo : ''), entidadPropia: hayEntPrevia ? p.entidad : '' }, null, false, false, true) +
+        '<div id="docFin" class="doc-fin">Fin de las condiciones</div>' +
       '</details>';
     pie.hidden = false;
     pie.innerHTML = '<button type="button" class="b-pri" id="bFirmar">Aceptar y firmar</button>';
     ['fNom', 'fTel', 'fMail', 'fDni', 'fCar', 'fEnt', 'fDom', 'fCif'].forEach(function (id) { if ($('#' + id)) $('#' + id).oninput = actualizarHuecos; });
     if ($('#dEntidad')) $('#dEntidad').addEventListener('toggle', actualizarHuecos);
-    $('#aCond').onclick = function (e) { e.preventDefault(); e.stopPropagation(); var d = $('#doc'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    function abrirCond(e) { if (e) { e.preventDefault(); e.stopPropagation(); } var d = $('#doc'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    $('#aCond').onclick = abrirCond;  // 2.34.0: leer las condiciones es voluntario
     $('#kAcepto').onchange = function () { if (this.checked && !$('#dFirma').open) $('#dFirma').open = true; };
     actualizarHuecos();
     if (ED) enlazarPresupuesto();
@@ -568,7 +474,8 @@
   function actualizarResumenFirma() {
     var s = $('#sFirma'); if (!s) return;
     var ok = hayFirma();
-    s.textContent = ok ? '③ ✓ Firmado · Volver a firmar' : '③ ✍ Pulse aquí para firmar';
+    s.textContent = ok ? '③ ✓ Firmado' : '③ ✍ Pulse aquí para firmar';
+    var bb = $('#bBorrar'); if (bb) bb.disabled = !trazos.length;
     s.className = 'zf-firma-sum' + (ok ? ' ok' : '');
   }
 
@@ -637,7 +544,6 @@
     var datos = { nombre: nom, telefono: tel, email: mail, entidad: ent, dni: dni, cargo: car, domicilio: dom, cif: cif, acepto: true, imagenes: img, comunicaciones: com, firma: firma, observaciones: obs };
     var R = resumenActual();
     datos.huella = INFO.huella || ''; datos.importeVisto = R && totalPax(R.personas) ? R.total : 0;  // 2.10.0: se firma exactamente lo que hay en pantalla
-    if (ED && ED.tocado) { datos.pax = ED.pax; datos.quitadas = Object.keys(ED.quitadas); }
     DB.enviarFirma(TOKEN, datos).then(function (r) {
       INFO.aceptado = r.aceptado || null; INFO.hasta = r.hasta || '';  // 2.10.0
       INFO.resumen = (r.documento && r.documento.presupuesto) || R; ED = null;  // 2.5.3: queda el presupuesto aceptado
@@ -662,8 +568,7 @@
     DB.leerFirma(TOKEN).then(function (d) {
       if (!d.abierto || d.firmado) return location.reload();
       INFO = d; trazos = [];
-      ED = d.editable ? { pax: Object.assign({ adultos: 0, ninos: 0, bebes: 0 }, d.editable.pax), quitadas: {} } : null;
-      if (ED) (d.editable.quitadas || []).forEach(function (k) { ED.quitadas[k] = true; });
+      ED = null;  // 2.34.0
       pintar();
       CAMPOS.forEach(function (id) { if ($('#' + id) && v[id] != null) $('#' + id).value = v[id]; });
       if (entAbierta) $('#dEntidad').open = true;
@@ -681,14 +586,19 @@
       '<button type="button" class="b-sec b-fin" id="bCopia">Condiciones firmadas (PDF)</button>' +
       (INFO.aceptado ? '<button type="button" class="b-sec b-fin" id="bAcep">Presupuesto aceptado (PDF)</button>' : '');
   }
-  function docsImprimir() { return '<div class="imprimir-solo" id="impCond">' + copia() + '</div>' + (INFO.aceptado ? '<div class="imprimir-solo no-imp" id="impAcep">' + DOCS.hoja(INFO.aceptado) + '</div>' : ''); }
   function enlazarDocs() {
-    $('#bCopia').onclick = function () { imprimir('Condiciones', 'impCond'); };
-    if ($('#bAcep')) $('#bAcep').onclick = function () { imprimir('Presupuesto aceptado', 'impAcep'); };
+    [['#bCopia', 'condiciones', 'Condiciones'], ['#bAcep', 'aceptado', 'Presupuesto aceptado']].forEach(function (x) {
+      var b = $(x[0]); if (!b) return;
+      b.onclick = function () {
+        var t = b.textContent; b.disabled = true; b.textContent = 'Preparando el PDF…';
+        pdfDe(x[1]).then(function (p) { DOCS.bajar(p, x[2] + ' · ' + ((INFO.reserva && INFO.reserva.grupo) || '')); })
+          .catch(function (e) { toast(e.message || 'No se pudo preparar el PDF.', true); }).then(function () { b.disabled = false; b.textContent = t; });
+      };
+    });
   }
   function copia() {
     var f = INFO.firmado;
-    return htmlDoc(f.documento || INFO.documento, { representante: f.nombre, dni: f.dni, cargo: f.cargo, domicilio: f.domicilio, cif_cliente: f.cif, entidad: f.entidad || (INFO.reserva && INFO.reserva.grupo) || '', entidadPropia: f.entidad, firmadoEl: f.firmadoEl }, f.firma, f.imagenes, f.comunicaciones);
+    return htmlDoc(f.documento || INFO.documento, { representante: f.nombre, dni: f.dni, cargo: f.cargo, domicilio: f.domicilio, cif_cliente: f.cif, entidad: f.entidad || (INFO.reserva && INFO.reserva.grupo) || '', entidadPropia: f.entidad, firmadoEl: f.firmadoEl, ref: INFO.aceptado && INFO.aceptado.ref }, f.firma, f.imagenes, f.comunicaciones);
   }
   function fin() {
     pie.hidden = true; pie.innerHTML = '';
@@ -701,8 +611,7 @@
       presupuesto() +
       '<div class="fin" style="padding-top:10px">' +
       botonesDocs() +
-      '<button type="button" class="b-pri b-fin" id="bTerminar">Terminar</button></div>' +
-      docsImprimir();
+      '<button type="button" class="b-pri b-fin" id="bTerminar">Terminar</button></div>';
     window.scrollTo(0, 0);
     enlazarPago();
     enlazarSenal();
@@ -718,14 +627,9 @@
       presupuesto() +
       '<div class="card fin"><div class="ic" aria-hidden="true">✓</div><h2>Condiciones aceptadas</h2>' +
       '<p class="hint">Aceptadas y firmadas por ' + esc(f.nombre) + ' el ' + esc(marca(f.firmadoEl)) + '.</p>' +
-      botonesDocs() + '</div>' +
-      docsImprimir();
+      botonesDocs() + '</div>';
     enlazarPago();
     enlazarSenal();
     enlazarDocs();
-  }
-  function imprimir(titulo, id) {
-    ['impCond', 'impAcep'].forEach(function (x) { if ($('#' + x)) $('#' + x).classList.toggle('no-imp', x !== id); });
-    document.title = titulo + ' · ' + ((id === 'impAcep' && INFO.aceptado.grupo) || (INFO.reserva ? INFO.reserva.grupo : '')); window.print();
   }
 })();
